@@ -30,5 +30,7 @@ export function socketUrl(address: string): string | null {
   }
   if (!url.hostname || url.username || url.pathname !== "/") return null;
   const hasPort = /:\d+$/.test(withScheme);
-  return `${url.protocol}//${url.hostname}:${hasPort ? url.port || "80" : DEFAULT_PORT}`;
+  // URL drops a port that is the scheme's own default.
+  const implied = url.protocol === "wss:" ? "443" : "80";
+  return `${url.protocol}//${url.hostname}:${hasPort ? url.port || implied : DEFAULT_PORT}`;
 }

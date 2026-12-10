@@ -58,6 +58,17 @@ public class ConfigTreeTest {
         public static int count = 4;
     }
 
+    public static class Base {
+        public static double inherited = 2;
+        public static double hidden = 1;
+    }
+
+    @Config
+    public static class Child extends Base {
+        public static double own = 3;
+        public static double hidden = 4;
+    }
+
     public static class NotAnnotated {
         public static int ignored = 1;
     }
@@ -124,6 +135,17 @@ public class ConfigTreeTest {
         assertFalse(snapshot.leaves.get(id("boxed")).hasRange());
         assertEquals(Arrays.asList("LEFT", "RIGHT"), snapshot.leaves.get(id("side")).options());
         assertEquals(Arrays.asList("points", "2", "y"), snapshot.leaves.get(id("points/2/y")).path);
+    }
+
+    @Test
+    public void includesFieldsFromTheSuperclassOnce() throws Exception {
+        ConfigTree.Snapshot snapshot = tree(Child.class).walk();
+        String prefix = Child.class.getName() + "/";
+        assertEquals(3, snapshot.leaves.size());
+        assertEquals(3, snapshot.groups.get(0).fields.size());
+        assertEquals(2.0, (Double) snapshot.leaves.get(prefix + "inherited").read(), 0);
+        // The subclass's field hides the one above it.
+        assertEquals(4.0, (Double) snapshot.leaves.get(prefix + "hidden").read(), 0);
     }
 
     @Test

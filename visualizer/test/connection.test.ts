@@ -206,6 +206,7 @@ describe("robot address", () => {
     expect(socketUrl("192.168.43.1")).toBe("ws://192.168.43.1:8030");
     expect(socketUrl(" localhost:9000/ ")).toBe("ws://localhost:9000");
     expect(socketUrl("ws://10.0.0.2:80")).toBe("ws://10.0.0.2:80");
+    expect(socketUrl("wss://host:443")).toBe("wss://host:443");
     expect(socketUrl("[::1]:8030")).toBe("ws://[::1]:8030");
     expect(socketUrl("")).toBeNull();
     expect(socketUrl("not an address")).toBeNull();

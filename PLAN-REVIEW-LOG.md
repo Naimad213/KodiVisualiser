@@ -117,3 +117,14 @@ Found by the coordinator while the inspection ran, and fixed in the same round:
 Each of the five had a failing test before the fix. After it: 251 web tests and 32 Java tests pass.
 
 PLAN.md SHA256 after the matching edits: `2b5c8fa93119d80a3b0447dc13e47fbe9133b614047b7db8f62e9d62aa1eaa8d`.
+
+## Code inspection, round 2, 2026-12-10
+
+Fresh Codex session, same settings. Result: REVISE, 193 s. It reported the round 1 fixes as correct.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| KV-6 | medium | `@Config` on a subclass left out inherited public static fields | Accepted, fixed with a test |
+| KV-7 | low | An explicit `wss://host:443` was rewritten to port 80 | Accepted, fixed with a test |
+
+The inspection budget for the first build ends here. These two fixes were not inspected on their own; the inspection of the pursuit change below covers the same files.

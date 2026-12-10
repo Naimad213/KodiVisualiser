@@ -205,10 +205,21 @@ final class ConfigTree {
         String display = type.getAnnotation(Config.class).value();
         Group group = new Group(type.getName(), display.isEmpty() ? type.getSimpleName() : display);
         Map<Object, Boolean> seen = new IdentityHashMap<>();
-        for (Field field : type.getDeclaredFields()) {
+        // Own fields first, so that one hiding a superclass field wins.
+        List<Field> fields = new ArrayList<>(Arrays.asList(type.getDeclaredFields()));
+        for (Field field : type.getFields()) {
+            if (field.getDeclaringClass() != type) {
+                fields.add(field);
+            }
+        }
+        Set<String> names = new HashSet<>();
+        for (Field field : fields) {
             int modifiers = field.getModifiers();
             if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)
                     || Modifier.isFinal(modifiers) || field.isSynthetic()) {
+                continue;
+            }
+            if (!names.add(field.getName())) {
                 continue;
             }
             // A public field of a package-private class still needs this.
