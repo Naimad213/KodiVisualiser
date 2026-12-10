@@ -1,5 +1,10 @@
 plugins {
     id 'java-library'
+    id 'maven-publish'
+}
+
+base {
+    archivesName = 'kodivisualizer-core'
 }
 
 java {
@@ -44,6 +49,41 @@ dependencies {
 test {
     systemProperty 'kodi.fixtures', rootProject.file('protocol/fixtures').absolutePath
     inputs.dir rootProject.file('protocol/fixtures')
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            from components.java
+            artifactId = 'kodivisualizer-core'
+            pom {
+                name = 'KodiVisualizer core'
+                description = 'Config reflection, protocol and WebSocket server of KodiVisualizer.'
+                url = 'https://github.com/Naimad213/KodiVisualizer'
+                licenses {
+                    license {
+                        name = 'Apache License 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0'
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'kodi'
+            url = uri(providers.gradleProperty('kodiRepo')
+                    .getOrElse(rootProject.layout.buildDirectory.dir('maven').get().asFile.path))
+        }
+    }
+}
+
+// The licence and notice travel inside the jar, under a path of our own so that
+// they cannot collide with another library's files in a team's APK.
+tasks.named('jar') {
+    from(rootProject.files('LICENSE', 'NOTICE')) {
+        into 'META-INF/kodivisualizer'
+    }
 }
 
 tasks.register('runHarness', JavaExec) {

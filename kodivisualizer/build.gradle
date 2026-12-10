@@ -1,0 +1,92 @@
+plugins {
+    id 'com.android.library'
+    id 'maven-publish'
+}
+
+def webDist = rootProject.file('visualizer/dist')
+def webAssets = layout.buildDirectory.dir('generated/webapp')
+
+// The built web app travels inside the library, under assets/kodi.
+def copyWebApp = tasks.register('copyWebApp', Sync) {
+    doFirst {
+        if (!new File(webDist, 'index.html').isFile()) {
+            throw new GradleException('The web app is not built. Run '
+                    + '"npm --prefix visualizer ci" and "npm --prefix visualizer run build" first.')
+        }
+    }
+    from(webDist)
+    from(rootProject.files('LICENSE', 'NOTICE'))
+    into(webAssets.map { it.dir('kodi') })
+}
+
+android {
+    namespace = 'com.kodivisualizer.android'
+    compileSdk = 30
+
+    defaultConfig {
+        minSdk = 24
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    sourceSets {
+        main.assets.srcDir(webAssets)
+    }
+
+    publishing {
+        singleVariant('release') {
+            withSourcesJar()
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn copyWebApp
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:-options'
+}
+
+dependencies {
+    // Teams use com.kodivisualizer.Config and KodiVisualizer, which live in core.
+    api project(':core')
+
+    // Provided by the team's FtcRobotController; never forced on them.
+    compileOnly 'org.firstinspires.ftc:RobotCore:12.0.0'
+    compileOnly 'org.firstinspires.ftc:FtcCommon:12.0.0'
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            release(MavenPublication) {
+                from components.release
+                artifactId = 'kodivisualizer'
+                pom {
+                    name = 'KodiVisualizer'
+                    description = 'Live Pedro Pathing visualizer and @Config tuning for FTC robots.'
+                    url = 'https://github.com/Naimad213/KodiVisualizer'
+                    licenses {
+                        license {
+                            name = 'Apache License 2.0'
+                            url = 'https://www.apache.org/licenses/LICENSE-2.0'
+                        }
+                    }
+                }
+            }
+        }
+        repositories {
+            maven {
+                name = 'kodi'
+                url = uri(providers.gradleProperty('kodiRepo')
+                        .getOrElse(rootProject.layout.buildDirectory.dir('maven').get().asFile.path))
+            }
+        }
+    }
+}

@@ -1,0 +1,34 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: visualizer/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Test and build the web app
+        working-directory: visualizer
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+
+      - name: Test the Java code and build the library
+        run: ./gradlew :core:test :kodivisualizer:assembleRelease

@@ -1,0 +1,73 @@
+name: Publish
+
+# Pushing a tag such as v0.1.0 builds that version and adds it to the Maven
+# repository on the gh-pages branch, which GitHub Pages serves.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: visualizer/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n "s/^ *version = '\(.*\)'/\1/p" build.gradle)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "build.gradle says $version"; exit 1; }
+          grep -q "VERSION = \"$version\"" core/src/main/java/com/kodivisualizer/KodiVisualizer.java
+
+      - name: Test and build the web app
+        working-directory: visualizer
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+
+      # Published into the existing branch, so earlier versions stay available.
+      - name: Fetch the published repository
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages; then
+            git fetch --depth 1 origin gh-pages
+            git worktree add -B gh-pages site FETCH_HEAD
+          else
+            git worktree add --orphan -b gh-pages site
+          fi
+
+      - name: Refuse to replace a published version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          if [ -e "site/maven/io/github/naimad213/kodivisualizer/$version" ]; then
+            echo "$version is already published"
+            exit 1
+          fi
+
+      - name: Test and publish
+        run: ./gradlew :core:test publishAllPublicationsToKodiRepository -PkodiRepo="$PWD/site/maven"
+
+      - name: Push
+        working-directory: site
+        run: |
+          touch .nojekyll
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish $GITHUB_REF_NAME"
+          git push origin gh-pages

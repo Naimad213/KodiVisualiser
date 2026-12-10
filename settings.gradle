@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = 'KodiVisualizer'
 include ':core'
+include ':kodivisualizer'
