@@ -30,7 +30,7 @@ final class RobotServer extends NanoWSD {
 
     private final Hub hub;
     private final Log log;
-    private final Runner runner = new Runner();
+    private final Runner runner;
     private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
     private ScheduledExecutorService ticker;
     private int ticks;
@@ -39,6 +39,7 @@ final class RobotServer extends NanoWSD {
         super(port);
         this.hub = hub;
         this.log = log;
+        runner = new Runner(log);
         setAsyncRunner(runner);
     }
 
@@ -123,6 +124,11 @@ final class RobotServer extends NanoWSD {
         static final ThreadLocal<ClientHandler> CURRENT = new ThreadLocal<>();
         private final Set<ClientHandler> running = ConcurrentHashMap.newKeySet();
         private final ThreadFactory threads = daemon("kodi-client");
+        private final Log log;
+
+        Runner(Log log) {
+            this.log = log;
+        }
 
         @Override
         public void exec(final ClientHandler handler) {
@@ -131,7 +137,13 @@ final class RobotServer extends NanoWSD {
                 @Override
                 public void run() {
                     CURRENT.set(handler);
-                    handler.run();
+                    try {
+                        handler.run();
+                    } catch (RuntimeException | StackOverflowError e) {
+                        // Uncaught, this would end the robot controller app.
+                        log.warn("closing a client after " + e);
+                        handler.close();
+                    }
                 }
             }).start();
         }
@@ -259,7 +271,7 @@ final class RobotServer extends NanoWSD {
                     writing = 0;
                 }
                 close(WebSocketFrame.CloseCode.NormalClosure, "bye", false);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 drop();
             } catch (InterruptedException e) {
                 // Closed.

@@ -39,7 +39,7 @@ export interface Socket {
 
 const RETRY_MS = [500, 1000, 2000, 4000, 5000];
 const PING_MS = 1000;
-/** No pong for this long means the link is dead even if it has not closed. */
+/** No answer for this long means the link is dead even if it has not closed. */
 const SILENCE_MS = 5000;
 const TRAIL_LIMIT = 2000;
 /** Inches the robot must move before the trail grows. */
@@ -74,7 +74,8 @@ export class RobotConnection {
   #attempts = 0;
   #retry: ReturnType<typeof setTimeout> | null = null;
   #pinger: ReturnType<typeof setInterval> | null = null;
-  #heard = 0;
+  /** Since when something sent has had no answer, or null. */
+  #unanswered: number | null = null;
   #requestId = 0;
 
   constructor(
@@ -145,7 +146,7 @@ export class RobotConnection {
       return;
     }
     this.#socket = socket;
-    this.#heard = this.#now();
+    this.#unanswered = this.#now();
     socket.onopen = () => this.#send({ type: "hello", protocol: PROTOCOL_VERSION });
     socket.onmessage = (event) => {
       if (typeof event.data === "string") this.#receive(event.data);
@@ -157,11 +158,16 @@ export class RobotConnection {
   }
 
   #ping(): void {
-    if (this.#now() - this.#heard > SILENCE_MS) {
+    const now = this.#now();
+    // Measured from a ping that went out, not from the last message: a hidden
+    // tab runs this timer once a minute, and an idle robot only answers pings.
+    if (this.#unanswered !== null && now - this.#unanswered > SILENCE_MS) {
       this.#lost();
       return;
     }
-    if (this.state === "live") this.#send({ type: "ping", t: this.#now() });
+    if (this.state !== "live") return;
+    this.#unanswered ??= now;
+    this.#send({ type: "ping", t: now });
   }
 
   #lost(): void {
@@ -187,7 +193,7 @@ export class RobotConnection {
   #receive(text: string): void {
     const parsed = parseServerMessage(text);
     if (!parsed.ok) return;
-    this.#heard = this.#now();
+    this.#unanswered = null;
     this.#apply(parsed.message);
   }
 

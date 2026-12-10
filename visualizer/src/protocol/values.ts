@@ -105,6 +105,20 @@ export function coerceValue(field: FieldRules, value: unknown): Coerced {
   }
 }
 
+/**
+ * What an edited text box should send, or null when it changes nothing. A null
+ * value and an emptied box look alike but are not the same.
+ */
+export function editToSend(
+  field: FieldRules,
+  typed: string,
+  current: WireValue,
+): Coerced | null {
+  if (current !== null && typed === String(current)) return null;
+  const parsed = parseInput(field, typed);
+  return parsed.ok && parsed.value === current ? null : parsed;
+}
+
 /** Turn what the user typed into the wire form for a field, or explain why not. */
 export function parseInput(field: FieldRules, text: string): Coerced {
   if (field.type === "string") return coerceValue(field, text);

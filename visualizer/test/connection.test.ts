@@ -96,9 +96,26 @@ describe("connection", () => {
     }
   });
 
+  it("stays connected when a hidden tab slows its timers to once a minute", () => {
+    goLive();
+    const answer = () => socket().say({ type: "pong", t: clock });
+    answer();
+    // Time passes with no timer running, as when the browser throttles them.
+    clock += 60_000;
+    vi.advanceTimersByTime(1000);
+    expect(link.state).toBe("live");
+    answer();
+    clock += 60_000;
+    vi.advanceTimersByTime(1000);
+    expect(link.state).toBe("live");
+    expect(sockets).toHaveLength(1);
+  });
+
   it("gives up on a link that has gone quiet", () => {
     goLive();
-    tick(6000);
+    socket().say({ type: "pong", t: clock });
+    // One second at a time, so the clock and the timers agree.
+    for (let second = 0; second < 7; second++) tick(1000);
     expect(sockets[0].closed).toBe(true);
     expect(link.state).not.toBe("live");
   });

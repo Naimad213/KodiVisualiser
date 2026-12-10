@@ -22,6 +22,7 @@ import com.google.gson.stream.JsonToken;
 final class Messages {
     static final int PROTOCOL_VERSION = 1;
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
+    private static final int MAX_DEPTH = 8;
     private static final BigDecimal MAX_SAFE = BigDecimal.valueOf(9007199254740991L);
 
     private Messages() {
@@ -90,7 +91,35 @@ final class Messages {
         return message;
     }
 
+    /**
+     * Gson reads nested values by calling itself, so a frame full of brackets
+     * would overflow the stack, which ends the robot controller app.
+     */
+    private static void checkDepth(String text) throws Invalid {
+        int depth = 0;
+        boolean quoted = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quoted) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    quoted = false;
+                }
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == '{' || c == '[') {
+                if (++depth > MAX_DEPTH) {
+                    throw new Invalid("message is nested too deeply");
+                }
+            } else if (c == '}' || c == ']') {
+                depth--;
+            }
+        }
+    }
+
     private static JsonObject readObject(String text) throws Invalid {
+        checkDepth(text);
         try {
             JsonReader reader = new JsonReader(new StringReader(text));
             reader.setLenient(false);

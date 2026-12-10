@@ -76,7 +76,7 @@ Borrowed into `visualizer/src/core`, keeping the original folder names. This is 
 - `state/project.svelte.ts`, `state/editor.svelte.ts`, `state/playback.svelte.ts`
 - the tests that cover these files, with their fixtures and golden output, and the field images. Image URLs become relative so the app works under `/kodi/`.
 
-Three files are edited so that nothing outside this list is imported:
+Three files are edited so that nothing outside this list is imported, and `io/project.ts` is edited to keep the `settings` block of files from before 2.0.0 (as `legacySettings`), which the original drops on save:
 
 - `state/editor.svelte.ts`: remove the optimizer methods and the `optimizing` flag, the pen stroke state and `commitPenStroke`, and `curveThroughAll`. That drops its imports of `lib/optimizer`, `lib/pen` and `lib/toast`.
 - `state/playback.svelte.ts`: remove overlays and collisions. That drops its imports of `state/overlays.svelte.ts` and `model/collision.ts`.
@@ -146,7 +146,7 @@ Rules both sides follow:
 - A `configValues` message whose `revision` differs from the current schema's is ignored.
 - `patchConfig.revision` is the revision of the schema the user was looking at. The robot first walks the config tree again, so a change made by robot code since the last walk raises the revision, and then rejects a patch whose revision differs with `stale_schema`. The walk, the check and the write happen under one lock.
 - A patch is applied by the connection's reader thread as it arrives. The robot queues no patches, so a disconnect leaves nothing to discard. The app drops its pending patches when the connection ends.
-- A receiver ignores fields it does not know. A message with an unknown `type` or a wrong field type is dropped by the app and answered with `error bad_message` by the robot.
+- A receiver ignores fields it does not know. A message with an unknown `type` or a wrong field type is dropped by the app and answered with `error bad_message` by the robot. The robot also answers `bad_message` to a message nested more than 8 levels deep.
 - The app pings every second and reconnects with growing delays (0.5 s up to 5 s). On reconnect it replaces all config state and drops pending patches, so a stale edit is never replayed.
 
 ## Java behaviour

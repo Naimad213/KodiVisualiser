@@ -34,6 +34,11 @@ export interface ProjectDoc {
   robot: RobotConfig;
   /** Other saved files shown alongside this one. */
   activePaths: string[];
+  /**
+   * The `settings` block of a file from before 2.0.0, kept as it was. Only its
+   * robot figures are used; the rest is carried along so a save loses nothing.
+   */
+  legacySettings?: Record<string, unknown>;
 }
 
 export type LoadResult =
@@ -78,6 +83,9 @@ export function projectFromJson(
     );
   }
 
+  const older =
+    compareVersions(typeof raw.version === "string" ? raw.version : "0.0.0", "2.0.0") < 0;
+  const legacySettings = older ? raw.settings : raw.legacySettings;
   const project = migrateProject(raw);
   const lines = normalizePaths(project.lines as StoredPath[]);
   const doc: ProjectDoc = {
@@ -91,6 +99,7 @@ export function projectFromJson(
       ? project.activePaths.filter((path) => typeof path === "string")
       : [],
   };
+  if (isRecord(legacySettings)) doc.legacySettings = legacySettings;
   return { ok: true, doc, warnings };
 }
 

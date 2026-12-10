@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseClientMessage, parseServerMessage } from "../src/protocol/validate";
-import { coerceValue, parseInput, type FieldRules } from "../src/protocol/values";
+import { coerceValue, editToSend, parseInput, type FieldRules } from "../src/protocol/values";
 
 const FIXTURES = join(import.meta.dirname, "../../protocol/fixtures");
 const read = (name: string) => readFileSync(join(FIXTURES, name), "utf8");
@@ -59,6 +59,16 @@ describe("value rules", () => {
       else expect(result).toMatchObject({ ok: false, code });
     },
   );
+
+  it("sends an emptied text box even when the robot has null", () => {
+    expect(editToSend({ type: "string" }, "", null)).toEqual({ ok: true, value: "" });
+    expect(editToSend({ type: "string" }, "arm", "arm")).toBeNull();
+    expect(editToSend({ type: "string" }, "", "")).toBeNull();
+    expect(editToSend({ type: "int" }, "5", 5)).toBeNull();
+    expect(editToSend({ type: "int" }, "6", 5)).toEqual({ ok: true, value: 6 });
+    expect(editToSend({ type: "double" }, "1.0", 1)).toBeNull();
+    expect(editToSend({ type: "int" }, "", null)).toMatchObject({ ok: false });
+  });
 
   it("parses what the user typed", () => {
     expect(parseInput({ type: "int" }, " 12 ")).toEqual({ ok: true, value: 12 });

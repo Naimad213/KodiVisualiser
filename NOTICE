@@ -22,6 +22,8 @@ Changes made to them:
 - config/defaults.ts and view/fieldMap.ts: image addresses are relative, and
   the default robot image was removed.
 - lib/files/fileNames.ts: only withExtension was kept.
+- io/project.ts: the settings block of files from before 2.0.0 is kept as
+  legacySettings instead of being dropped on save.
 - test/golden/*/normalized.json: the two drivetrain offset keys were added.
   The tests fail without them in the original as well.
 - Imports in the tests point at the new folder.

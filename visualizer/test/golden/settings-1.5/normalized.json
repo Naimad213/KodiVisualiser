@@ -53,5 +53,21 @@
   },
   "activePaths": [
     "other.pp"
-  ]
+  ],
+  "legacySettings": {
+    "xVelocity": 60,
+    "yVelocity": 55,
+    "aVelocity": 4,
+    "kFriction": 0.2,
+    "rWidth": 18,
+    "rHeight": 14,
+    "safetyMargin": 2,
+    "maxVelocity": 50,
+    "maxAcceleration": 35,
+    "maxDeceleration": 25,
+    "fieldMap": "decode.webp",
+    "robotImage": "/robot.png",
+    "showOnionLayers": true,
+    "leftPanelWidth": 400
+  }
 }

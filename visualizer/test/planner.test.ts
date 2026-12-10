@@ -43,6 +43,20 @@ describe("a project that uses features this version does not edit", () => {
   });
 });
 
+describe("a file from before format 2.0", () => {
+  const old = fixtures.find((fixture) => fixture.name === "settings-1.5")!;
+  const settings = JSON.parse(old.text).settings;
+
+  it("keeps its old settings block through any number of saves", () => {
+    const first = serializeProject(loadProject(old.text));
+    const second = serializeProject(loadProject(first));
+    expect(JSON.parse(first).legacySettings).toEqual(settings);
+    expect(JSON.parse(second).legacySettings).toEqual(settings);
+    // The robot figures still come from the robot block once there is one.
+    expect(loadProject(second).robot).toEqual(loadProject(old.text).robot);
+  });
+});
+
 describe("editing paths", () => {
   it("adds a path, adds and removes a control point, and undoes it all", () => {
     const start = loadProject(features.text);

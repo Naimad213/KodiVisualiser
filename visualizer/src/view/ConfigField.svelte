@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Check, LoaderCircle } from "@lucide/svelte";
   import type { ConfigField, WireValue } from "../protocol/messages";
-  import { parseInput } from "../protocol/values";
+  import { editToSend } from "../protocol/values";
   import { useApp } from "./app.svelte";
 
   let { field }: { field: ConfigField } = $props();
@@ -24,14 +24,13 @@
   }
 
   function commit() {
+    // Nothing was typed, so a null value must not turn into an empty string.
     if (draft === null) return;
-    const typed = draft;
+    const edit = editToSend(field, draft, value);
     draft = null;
-    // Leaving an untouched box must not turn null into an empty string.
-    if (typed === text(value)) return;
-    const parsed = parseInput(field, typed);
-    if (parsed.ok) send(parsed.value);
-    else link.reject(field.id, parsed.message);
+    if (!edit) link.clearStatus(field.id);
+    else if (edit.ok) link.patch(field.id, edit.value);
+    else link.reject(field.id, edit.message);
   }
 
   function keys(event: KeyboardEvent) {

@@ -3,6 +3,7 @@ package com.kodivisualizer.core;
 import com.google.gson.JsonElement;
 import com.kodivisualizer.KodiVisualizer;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -140,7 +141,7 @@ final class Hub {
             if (frame != null && frame.seq != sentSeq) {
                 sentSeq = frame.seq;
                 String message = Messages.telemetry(frame);
-                for (Client client : ready) {
+                for (Client client : new ArrayList<>(ready)) {
                     client.telemetry(message);
                 }
             }
@@ -148,7 +149,8 @@ final class Hub {
     }
 
     private void broadcast(String message) {
-        for (Client client : ready) {
+        // A client that cannot take the message removes itself while we loop.
+        for (Client client : new ArrayList<>(ready)) {
             client.send(message);
         }
     }

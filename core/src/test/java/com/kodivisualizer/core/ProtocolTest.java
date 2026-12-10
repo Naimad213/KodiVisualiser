@@ -91,6 +91,31 @@ public class ProtocolTest {
     }
 
     @Test
+    public void refusesDeepNestingInsteadOfRunningOutOfStack() {
+        StringBuilder deep = new StringBuilder("{\"type\":\"ping\",\"t\":1,\"x\":");
+        for (int i = 0; i < 32_000; i++) {
+            deep.append('[');
+        }
+        for (int i = 0; i < 32_000; i++) {
+            deep.append(']');
+        }
+        deep.append('}');
+        try {
+            Messages.parse(deep.toString());
+            fail("accepted");
+        } catch (Messages.Invalid expected) {
+            // Rejected without recursing.
+        }
+    }
+
+    @Test
+    public void countsNoNestingInsideText() throws Exception {
+        Messages.Client message = Messages.parse("{\"type\":\"patchConfig\",\"requestId\":1,"
+                + "\"revision\":1,\"id\":\"a\",\"value\":\"[[[[[[[[[[[[\\\"{{{{\"}");
+        assertEquals("[[[[[[[[[[[[\"{{{{", message.value.getAsString());
+    }
+
+    @Test
     public void writesTheServerFixtures() throws Exception {
         ConfigTree tree = new ConfigTree(Log.STDERR);
         tree.setClasses(Collections.<Class<?>>singletonList(Drive.class));

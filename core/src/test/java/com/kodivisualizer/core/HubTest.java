@@ -182,6 +182,38 @@ public class HubTest {
     }
 
     @Test
+    public void aClientDroppedInTheMiddleOfABroadcastHurtsNobodyElse() {
+        // A client whose queue is full removes itself from inside send().
+        final Hub.Client[] dropping = new Hub.Client[1];
+        final boolean[] drop = {false};
+        dropping[0] = new Hub.Client() {
+            @Override
+            public void send(String message) {
+                if (drop[0]) {
+                    hub.remove(dropping[0]);
+                }
+            }
+
+            @Override
+            public void telemetry(String message) {
+                send(message);
+            }
+
+            @Override
+            public void finish() {
+            }
+        };
+        hub.receive(dropping[0], "{\"type\":\"hello\",\"protocol\":1}");
+        hello(app);
+        app.messages.clear();
+        drop[0] = true;
+
+        Settings.speed = 4;
+        hub.publishConfig();
+        assertEquals("configValues", app.types());
+    }
+
+    @Test
     public void sendsTelemetryAndPathsOnlyWhenTheyChange() {
         hello(app);
         app.messages.clear();

@@ -96,3 +96,24 @@ Run on a fresh clone of commit b74dc7b unless noted.
 | Extra | all 18 references from NanoWSD 2.3.1 and the server into NanoHTTPD exist in the copy inside `RobotCore` 12.0.0 |
 
 Not verified: anything on a Control Hub (class scan, lifecycle hooks, serving the web files), GitHub Pages and the two workflows (nothing is pushed), and the exported Java compiled against Pedro.
+
+## Code inspection, round 1, 2026-12-10
+
+Fresh Codex session, read-only, effort `high`, model `gpt-6-luna` (the CLI default here). Base `945d4a3`. Result: REVISE, 186 s. Static review only.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| KV-1 | medium | Opening a file from before format 2.0 and saving drops its display settings | Accepted. The old `settings` block is kept as `legacySettings`. The original visualizer drops it, so this is a change to a borrowed file, noted in NOTICE |
+| KV-2 | medium | A null `String` field cannot be set to an empty string | Accepted. The app now tells an emptied box from an untouched one |
+
+Found by the coordinator while the inspection ran, and fixed in the same round:
+
+| Id | Finding | Fix |
+|---|---|---|
+| C-1 | Dropping a client from inside a broadcast changed the set being looped over, which would throw | Broadcast over a copy |
+| C-2 | A deeply nested message would overflow the stack in Gson and end the robot controller app | Nesting limited to 8 before parsing; client threads catch the overflow |
+| C-3 | A hidden browser tab with an idle robot would drop and reconnect once a minute | Silence is measured from an unanswered ping |
+
+Each of the five had a failing test before the fix. After it: 251 web tests and 32 Java tests pass.
+
+PLAN.md SHA256 after the matching edits: `2b5c8fa93119d80a3b0447dc13e47fbe9133b614047b7db8f62e9d62aa1eaa8d`.
