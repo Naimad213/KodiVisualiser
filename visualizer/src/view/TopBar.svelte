@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Code, FolderOpen, Redo2, Save, Undo2 } from "@lucide/svelte";
+  import wordmark from "../brand/kodikas-wordmark.svg";
   import { useApp } from "./app.svelte";
   import ConnectionBlock from "./ConnectionBlock.svelte";
   import ExportDialog from "./ExportDialog.svelte";
@@ -23,7 +24,10 @@
 </script>
 
 <header class="bar on-bar">
-  <h1>Kodi<span>Visualizer</span></h1>
+  <h1>
+    <img src={wordmark} alt="Kodikas Robotics" width="510" height="119" />
+    <span>Visualizer</span>
+  </h1>
 
   <div class="group">
     <label class="name">
@@ -38,7 +42,7 @@
       <Save size={16} aria-hidden="true" /> Save
     </button>
     <button class="btn" onclick={() => (exporting = true)}>
-      <Code size={16} aria-hidden="true" /> Export code
+      <Code size={16} aria-hidden="true" /> Export
     </button>
     <button class="btn icon" onclick={() => app.project.undo()} disabled={!app.project.canUndo} aria-label="Undo" title="Undo (Ctrl+Z)">
       <Undo2 size={16} aria-hidden="true" />
@@ -62,22 +66,30 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 1.25rem;
-    padding: 0.55rem 0.9rem;
+    gap: 0.5rem 0.9rem;
+    padding: 0.6rem 0.75rem;
     background: var(--bar);
+    border-bottom: 4px solid var(--lime);
     color: var(--on-bar);
   }
 
   h1 {
-    font-size: 1.2rem;
-    font-weight: 800;
-    font-stretch: 112%;
-    letter-spacing: -0.01em;
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+  }
+
+  img {
+    display: block;
+    width: auto;
+    height: 2.5rem;
   }
 
   h1 span {
-    font-weight: 350;
-    color: var(--on-bar-soft);
+    font-family: var(--display);
+    font-size: 1.05rem;
+    font-weight: 400;
+    line-height: 1;
   }
 
   .group {
@@ -89,12 +101,20 @@
   }
 
   .name input {
-    width: 10rem;
+    width: 7.5rem;
   }
 
-  .dirty {
-    min-width: 4.2rem;
-    font-size: 0.87rem;
-    color: var(--warn);
+  .dirty:empty {
+    display: none;
+  }
+
+  .dirty:not(:empty) {
+    padding: 0.1rem 0.5rem;
+    border-radius: var(--radius);
+    background: var(--lime);
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
   }
 </style>

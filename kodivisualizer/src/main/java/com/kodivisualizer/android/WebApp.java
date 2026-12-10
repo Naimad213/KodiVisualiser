@@ -113,6 +113,8 @@ final class WebApp {
                 return "image/png";
             case "woff2":
                 return "font/woff2";
+            case "ttf":
+                return "font/ttf";
             case "json":
                 return "application/json";
             default:

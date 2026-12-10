@@ -5,6 +5,7 @@
   import { polylinePath } from "../core/view/scene/svgPath";
   import { snapPoint } from "../core/view/snap";
   import { createViewport } from "../core/view/viewport";
+  import mark from "../brand/kodikas-mark-magenta.svg";
   import { toField, type PathDoc } from "../planner/model";
   import { useApp } from "./app.svelte";
 
@@ -181,6 +182,7 @@
         <path class="sent" d={polylinePath(pairs(path.points))} />
       {/each}
       {#if link.trail.length > 1}
+        <path class="trail-edge" d={trailPath} />
         <path class="trail" d={trailPath} />
       {/if}
 
@@ -195,8 +197,16 @@
       {#if link.pose}
         {@const pose = screen(link.pose)}
         <g class="live" class:stale transform="translate({pose.x} {pose.y}) {turn((link.pose.heading * 180) / Math.PI)}">
-          <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="38" />
-          <path d="M {robot.length / 2 - 100} {-90} L {robot.length / 2} 0 L {robot.length / 2 - 100} 90 Z" />
+          <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="55" />
+          <image
+            href={mark}
+            x={-robot.width * 0.22}
+            y={-robot.length * 0.33}
+            width={robot.width * 0.44}
+            height={robot.length * 0.66}
+            transform="rotate(90)"
+          />
+          <path d="M {robot.length / 2 - 80} {-70} L {robot.length / 2} 0 L {robot.length / 2 - 80} 70 Z" />
         </g>
       {/if}
 
@@ -290,7 +300,10 @@
   }
 
   .key i.trail {
-    border-top: 5px solid color-mix(in oklab, var(--live) 55%, transparent);
+    height: 7px;
+    border: 1px solid var(--live-ink);
+    border-radius: 4px;
+    background: var(--live);
   }
 
   .square {
@@ -340,10 +353,16 @@
     stroke-dasharray: 7 6;
   }
 
+  /* Lime alone barely shows on a white field, so it gets a darker edge. */
+  path.trail-edge {
+    stroke: var(--live-ink);
+    stroke-width: 7px;
+    opacity: 0.55;
+  }
+
   path.trail {
     stroke: var(--live);
-    stroke-width: 6px;
-    opacity: 0.55;
+    stroke-width: 4.5px;
   }
 
   .ghost rect {
@@ -367,14 +386,18 @@
   }
 
   .live rect {
-    fill: color-mix(in oklab, var(--live) 55%, transparent);
-    stroke: oklch(0.3 0.09 152);
+    fill: var(--live);
+    stroke: var(--ink);
     stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
   }
 
   .live path {
-    fill: oklch(0.2 0.07 152);
+    fill: var(--ink);
+  }
+
+  .live.stale image {
+    opacity: 0.35;
   }
 
   .live.stale rect {

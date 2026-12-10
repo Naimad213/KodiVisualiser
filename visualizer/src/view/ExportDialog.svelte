@@ -77,7 +77,7 @@
     border-radius: 10px;
     background: var(--panel);
     color: var(--ink);
-    box-shadow: 0 18px 50px oklch(0.2 0.08 278 / 0.35);
+    box-shadow: 0 18px 50px rgb(28 27 24 / 0.35);
   }
 
   dialog[open] {
@@ -86,7 +86,7 @@
   }
 
   dialog::backdrop {
-    background: oklch(0.2 0.08 278 / 0.55);
+    background: rgb(43 42 42 / 0.6);
   }
 
   header,

@@ -136,7 +136,7 @@
   .control :is(input, select) {
     width: 100%;
     /* Long numbers and constant names have to fit. */
-    font-stretch: 87%;
+    font-size: 0.93rem;
   }
 
   input[aria-invalid="true"] {
@@ -197,7 +197,7 @@
   }
 
   .ok {
-    color: var(--accent);
+    color: var(--live-ink);
   }
 
   .spin {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
   import { useApp } from "./app.svelte";
+  import mark from "../brand/kodikas-mark-magenta.svg";
   import ConfigField from "./ConfigField.svelte";
 
   const app = useApp();
@@ -25,6 +26,7 @@
 
 {#if link.groups.length === 0}
   <div class="empty">
+    <img src={mark} alt="" width="29" height="43" />
     {#if link.state === "live"}
       <p>The robot has no <code>@Config</code> values.</p>
       <p class="hint">Add <code>@Config</code> to a class with <code>public static</code> fields that are not <code>final</code>, then deploy again.</p>
@@ -72,6 +74,10 @@
     display: grid;
     gap: 0.5rem;
     padding: 1.25rem 0.9rem;
+  }
+
+  img {
+    display: block;
   }
 
   .search {

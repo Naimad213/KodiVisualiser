@@ -77,8 +77,12 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.55rem 0.75rem;
-    background: var(--bar);
+    background: var(--night);
     color: var(--on-bar);
+  }
+
+  .bar :global(.btn:not(.primary):not([aria-pressed="true"])) {
+    background: #474545;
   }
 
   .play {
@@ -87,8 +91,8 @@
   }
 
   .bar :global(.btn[aria-pressed="true"]) {
-    background: var(--on-bar);
-    color: var(--bar);
+    background: var(--lime);
+    color: var(--ink);
   }
 
   .clock {
@@ -101,14 +105,14 @@
   }
 
   .clock span {
-    font-size: 1.85rem;
-    font-weight: 750;
-    font-stretch: 70%;
+    font-family: var(--display);
+    font-size: 2rem;
+    color: var(--lime);
   }
 
   .clock small {
     font-size: 0.8rem;
-    color: var(--on-bar-soft);
+    color: var(--on-bar);
   }
 
   .track {
@@ -130,10 +134,9 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    background: var(--bar-raised);
-    font-size: 0.87rem;
-    font-weight: 700;
-    font-stretch: 75%;
+    background: var(--magenta-deep);
+    font-family: var(--display);
+    font-size: 1.1rem;
   }
 
   .block:first-child {
@@ -145,21 +148,22 @@
   }
 
   .block:nth-child(even) {
-    background: oklch(0.43 0.13 278);
+    background: var(--accent-hover);
   }
 
   .block.selected {
-    background: var(--accent);
+    background: var(--magenta);
   }
 
   .head {
     position: absolute;
+    /* Lime reads against every block under it. */
     top: -3px;
     bottom: -3px;
     width: 3px;
     margin-left: -1.5px;
     border-radius: 2px;
-    background: var(--on-bar);
+    background: var(--lime);
     pointer-events: none;
   }
 

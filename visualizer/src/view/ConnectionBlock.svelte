@@ -64,37 +64,39 @@
   .state {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    min-width: 11.5rem;
+    gap: 0.4rem;
+    min-width: 10rem;
     height: var(--control);
     padding: 0 0.6rem;
     border-radius: var(--radius);
-    background: oklch(0.23 0.09 278);
-    color: var(--on-bar-soft);
+    background: var(--bar-raised);
+    color: var(--on-bar);
   }
 
   .state strong {
-    font-weight: 650;
+    font-family: var(--display);
+    font-size: 1.1rem;
+    font-weight: 400;
+    line-height: 1;
   }
 
   .state.live {
-    background: var(--live);
-    color: oklch(0.17 0.05 152);
+    background: var(--lime);
+    color: var(--ink);
   }
 
   .state.waiting,
   .state.connecting {
-    color: var(--warn);
+    color: var(--lime);
   }
 
   .state.mismatch {
     background: var(--bad);
-    color: var(--on-bar);
   }
 
   .latency {
     margin-left: auto;
-    font-stretch: 80%;
+    font-size: 0.87rem;
     font-variant-numeric: tabular-nums;
   }
 
@@ -110,13 +112,14 @@
   }
 
   input {
-    width: 12.5rem;
+    width: 10.5rem;
   }
 
   .problem {
     flex-basis: 100%;
     text-align: right;
     font-size: 0.87rem;
-    color: var(--warn);
+    font-weight: 700;
+    color: var(--on-bar);
   }
 </style>

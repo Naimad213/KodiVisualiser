@@ -46,8 +46,10 @@ often bright and uneven (inferred). The robot may disconnect at any moment.
 
 ## Brand Commitments
 
-The name KodiVisualizer. No logo, colors or type are set; the look is built from
-zero and must not copy the Pedro Pathing visualizer it borrows helpers from.
+The name KodiVisualizer, shown with the Kodikas Robotics identity (team 24032):
+magenta `#D94194`, lime `#B3FA3C`, white, Upheaval TT, Montserrat, and the pixel
+K and wordmark. The user supplied the identity files and asked for the whole
+interface to follow them.
 
 ## Evidence on Hand
 

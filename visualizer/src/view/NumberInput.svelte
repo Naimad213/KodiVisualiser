@@ -60,7 +60,7 @@
     display: grid;
     gap: 0.15rem;
     min-width: 0;
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     color: var(--ink-soft);
   }
 

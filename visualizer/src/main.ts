@@ -1,4 +1,4 @@
-import "@fontsource-variable/archivo/standard.css";
+import "@fontsource-variable/montserrat/wght.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./app.css";

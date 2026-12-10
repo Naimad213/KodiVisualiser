@@ -1,40 +1,55 @@
 /*
- * One hue ramp (278) supplies every neutral. Green is kept for what the live
- * robot sends; indigo is the app and the plan.
+ * The Kodikas Robotics identity: magenta, lime and white, Upheaval for
+ * headings and figures, Montserrat for everything read in small sizes.
+ *
+ * The brand magenta carries white at only 4:1, so small text sits on the deeper
+ * magenta of the print pieces. Lime never carries text on white.
  */
+@font-face {
+  font-family: "Upheaval";
+  src: url("./brand/upheaval.ttf") format("truetype");
+  font-display: swap;
+}
+
 :root {
-  --ink: oklch(0.23 0.045 278);
-  --ink-soft: oklch(0.45 0.04 278);
-  --line: oklch(0.87 0.017 278);
-  --line-strong: oklch(0.68 0.03 278);
-  --ground: oklch(0.952 0.009 278);
-  --panel: oklch(0.992 0.003 278);
+  --magenta: #d94194;
+  --magenta-deep: #a62f73;
+  --lime: #b3fa3c;
+  --night: #2b2a2a;
 
-  --bar: oklch(0.29 0.115 278);
-  --bar-raised: oklch(0.37 0.125 278);
-  --on-bar: oklch(0.98 0.008 278);
-  --on-bar-soft: oklch(0.83 0.05 278);
+  --ink: #1c1b18;
+  --ink-soft: #57524f;
+  --line: #e7dfe3;
+  --line-strong: #948a90;
+  --ground: #f8f3f6;
+  --panel: #ffffff;
 
-  --accent: oklch(0.49 0.2 278);
-  --accent-hover: oklch(0.43 0.19 278);
-  --accent-soft: oklch(0.935 0.04 278);
-  --on-accent: oklch(0.99 0.005 278);
+  --bar: var(--magenta);
+  --bar-raised: var(--magenta-deep);
+  --on-bar: #ffffff;
 
-  --live: oklch(0.65 0.17 152);
-  --live-ink: oklch(0.44 0.12 152);
-  --live-soft: oklch(0.94 0.055 152);
-  --warn: oklch(0.82 0.15 82);
-  --warn-ink: oklch(0.43 0.09 70);
-  --warn-soft: oklch(0.95 0.06 85);
-  --bad: oklch(0.53 0.2 27);
-  --bad-soft: oklch(0.94 0.035 27);
+  --accent: var(--magenta-deep);
+  --accent-hover: #84225a;
+  --accent-soft: #fbe6f1;
+  --on-accent: #ffffff;
 
-  --radius: 6px;
+  /* What the connected robot sends. */
+  --live: var(--lime);
+  --live-ink: #3f6600;
+  --live-soft: #eefdd2;
+
+  --warn: #ffc53d;
+  --bad: #b8231a;
+  --bad-soft: #fde7e5;
+
+  --display: "Upheaval", "Montserrat Variable", sans-serif;
+  --radius: 8px;
   --control: 2rem;
 
-  font-family: "Archivo Variable", system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.4;
+  font-family: "Montserrat Variable", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
   color: var(--ink);
   background: var(--ground);
   color-scheme: light;
@@ -72,22 +87,25 @@ fieldset {
 }
 
 h2 {
-  font-size: 1rem;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--magenta-deep);
 }
 
 h3 {
   font-size: 0.87rem;
-  font-weight: 650;
+  font-weight: 800;
 }
 
 ::selection {
-  background: oklch(0.82 0.1 278);
+  background: var(--lime);
   color: var(--ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -142,7 +160,7 @@ input[type="checkbox"] {
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  font-weight: 550;
+  font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -156,7 +174,7 @@ input[type="checkbox"] {
 }
 
 .btn:active:not(:disabled) {
-  background: oklch(0.89 0.06 278);
+  background: #f6cde3;
 }
 
 .btn:disabled {
@@ -185,12 +203,12 @@ input[type="checkbox"] {
 }
 
 .btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-hover);
+  background: var(--lime);
+  border-color: var(--live-ink);
+  color: var(--ink);
 }
 
-/* Controls that sit on the indigo bar. */
+/* Controls that sit on the magenta bar or the dark playback bar. */
 .on-bar .btn {
   background: var(--bar-raised);
   border-color: transparent;
@@ -198,27 +216,23 @@ input[type="checkbox"] {
 }
 
 .on-bar .btn:hover:not(:disabled) {
-  background: oklch(0.45 0.14 278);
+  background: var(--accent-hover);
 }
 
 .on-bar .btn.primary {
-  background: var(--on-bar);
-  color: var(--bar);
+  background: var(--lime);
+  color: var(--ink);
 }
 
 .on-bar .btn.primary:hover:not(:disabled) {
-  background: oklch(0.91 0.035 278);
+  background: #c8ff6e;
 }
 
 .on-bar input,
 .on-bar select {
-  background: oklch(0.23 0.09 278);
-  border-color: oklch(0.55 0.09 278);
-  color: var(--on-bar);
-}
-
-.on-bar input::placeholder {
-  color: var(--on-bar-soft);
+  background: var(--panel);
+  border-color: transparent;
+  color: var(--ink);
 }
 
 .on-bar :focus-visible {

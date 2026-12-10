@@ -178,3 +178,9 @@ Fresh clone of `f2b5da8` unless noted.
 | Prose | 116 files, no invisible characters |
 
 Not verified: anything on a Control Hub, including whether a real run matches the simulated one; the exported Java compiled inside the KodiPursuit project; GitHub Pages and the workflows.
+
+## Brand and units, 2026-12-10
+
+The user asked for every length in millimeters, and then for the interface to follow the Kodikas Robotics identity. The identity pins color, type and logo, so no design direction was rolled: this is the pinned case of the `impeccable` workflow. Colors were read from the identity file, the logo extracted from it as vectors, and Upheaval taken from the TrueType file installed on this PC. `impeccable`'s detector and the browser checks are recorded below with the verification.
+
+Prose pass (`clean-user-facing-text`): README.md, docs/install.md, DESIGN.md, PRODUCT.md and NOTICE all scored in the `low` density tier (0.03 to 0.15), so by the skill's own rule nothing was rewritten. The deterministic scan found no invisible characters.

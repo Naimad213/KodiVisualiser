@@ -68,7 +68,8 @@
     border: 0;
     background: var(--ground);
     color: var(--ink-soft);
-    font-weight: 650;
+    font-family: var(--display);
+    font-size: 1.2rem;
     cursor: pointer;
   }
 
@@ -78,14 +79,16 @@
   }
 
   .tabs button[aria-selected="true"] {
-    background: var(--panel);
-    color: var(--accent-hover);
-    box-shadow: 0 1px 0 var(--panel);
-    font-weight: 750;
+    background: var(--magenta-deep);
+    color: var(--on-accent);
   }
 
   .tabs button:focus-visible {
     outline-offset: -4px;
+  }
+
+  .tabs button[aria-selected="true"]:focus-visible {
+    outline-color: var(--on-accent);
   }
 
   .body {

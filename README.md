@@ -114,7 +114,8 @@ npm --prefix visualizer run check:robot  # check what a running server sends
 
 ## Credits and license
 
-Apache License 2.0. The field image and a few drawing helpers come from the Pedro
+Apache License 2.0, except the Kodikas Robotics name and logo, which belong to the
+team. The field image and a few drawing helpers come from the Pedro
 Pathing Visualizer. The pursuit simulation is a port of KodiPursuit. The way the
 library hooks into the FTC SDK follows FTC Dashboard. [NOTICE](NOTICE) lists the
 details.

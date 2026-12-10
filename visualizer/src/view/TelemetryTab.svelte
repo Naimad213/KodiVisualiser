@@ -1,4 +1,5 @@
 <script lang="ts">
+  import mark from "../brand/kodikas-mark-magenta.svg";
   import { useApp } from "./app.svelte";
 
   const app = useApp();
@@ -51,7 +52,10 @@
     </tbody>
   </table>
 {:else}
-  <p class="empty hint">Values your code sends with <code>KodiVisualizer.put</code> show up here.</p>
+  <div class="empty">
+    <img src={mark} alt="" width="29" height="43" />
+    <p class="hint">Values your code sends with <code>KodiVisualizer.put</code> show up here.</p>
+  </div>
 {/if}
 
 <style>
@@ -88,9 +92,8 @@
   }
 
   dd {
-    font-size: 2.4rem;
-    font-weight: 750;
-    font-stretch: 68%;
+    font-family: var(--display);
+    font-size: 2.5rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.05;
   }
@@ -126,6 +129,9 @@
   }
 
   .empty {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
     padding: 1.25rem 0.9rem;
   }
 </style>

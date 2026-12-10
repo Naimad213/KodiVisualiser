@@ -22,7 +22,7 @@ const SKIP = [
   /^visualizer\/test\/(codegen|curve|filename|io|load|mirror|motion|path-tree|project-store|settings-migration|sim-follows-render)\.test\.ts$/,
   /^visualizer\/public\/(fields|licenses)\//,
   /(^|\/)(LICENSE|package-lock\.json|gradlew(\.bat)?)$/,
-  /\.(jar|webp|jpg|png)$/,
+  /\.(jar|webp|jpg|png|ttf)$/,
 ];
 
 const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {

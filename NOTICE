@@ -29,9 +29,17 @@ PursuitMath and glide prediction of the KodiPursuit follower, and
 visualizer/test/golden/pursuit.json holds runs recorded from its Java classes.
 
 ------------------------------------------------------------------------
+Kodikas Robotics identity
+
+The Kodikas Robotics name, the pixel K and the wordmark (visualizer/src/brand and
+visualizer/public/icon.svg) belong to the team. The Apache License above does not
+grant any right to use them.
+
+------------------------------------------------------------------------
 Software and fonts inside the built web app
 
-- Archivo, by The Archivo Project Authors, SIL Open Font License 1.1
+- Montserrat, by The Montserrat Project Authors, SIL Open Font License 1.1
+- Upheaval TT, by Aenigma Fonts (Brian Kent), freeware, bundled unaltered
 - Svelte, by the Svelte contributors, MIT License
 - Lucide icons, by Lucide Icons and Contributors, ISC License
 

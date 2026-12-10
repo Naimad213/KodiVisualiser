@@ -233,9 +233,8 @@
 
   .number {
     min-width: 1.3rem;
-    font-weight: 800;
-    font-stretch: 70%;
-    font-size: 1.15rem;
+    font-family: var(--display);
+    font-size: 1.35rem;
     text-align: right;
   }
 
@@ -244,7 +243,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-stretch: 87%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -255,7 +253,6 @@
 
   .heading {
     font-size: 0.87rem;
-    font-stretch: 85%;
     font-variant-numeric: tabular-nums;
     color: var(--ink-soft);
     white-space: nowrap;
