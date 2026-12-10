@@ -32,7 +32,7 @@ One tool that plans Pedro Pathing autonomous paths and also works like FTC Dashb
 
 ## Non-goals for 0.1.0
 
-Obstacles and the collision view, the optimizer, the pen tool, the curve-through generator, GIF and image export, multi-file overlays, onion layers, ruler and protractor, and the piecewise heading editor. Project files that use these still open, and saving keeps their data. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
+Obstacles and the collision view, the optimizer, the pen tool, the curve-through generator, GIF and image export, multi-file overlays, onion layers, ruler and protractor, custom field and robot images, and the piecewise heading editor. Project files that use these still open, and saving keeps their data. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
 
 ## Starting point
 
@@ -192,7 +192,7 @@ Android module: `@OnCreate` starts the server and scans for `@Config` on a backg
 ## Publishing
 
 - Coordinates: `io.github.naimad213:kodivisualizer:0.1.0`, plus `io.github.naimad213:kodivisualizer-core:0.1.0`.
-- FTC SDK artifacts are `compileOnly`. `nanohttpd-websocket:2.3.1` is a dependency with NanoHTTPD excluded, because the SDK provides it. Gson is a normal dependency.
+- FTC SDK artifacts are `compileOnly`. `nanohttpd-websocket:2.3.1` is a dependency with NanoHTTPD excluded, because the SDK provides it. Gson is `compileOnly` too: `RobotCore` 12.0.0 ships `gson-2.8.0.jar` inside its AAR, so a Gson dependency of ours would give every team duplicate classes. Only the Gson 2.8.0 API is used, and tests run against 2.8.0.
 - Gradle `maven-publish` writes to a local directory. A GitHub Actions workflow publishes that directory to GitHub Pages on a `v*` tag.
 - Gradle copies `visualizer/dist` into the AAR assets and fails with a clear message if the web build is missing.
 - Creating the GitHub repository, enabling Pages and pushing are not part of this build.

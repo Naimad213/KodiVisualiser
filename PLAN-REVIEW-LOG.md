@@ -62,3 +62,5 @@ Limits the reviewer reported: no tests run (no code yet); Control Hub lifecycle 
 ## Build, 2026-12-10
 
 Builder: Claude, in the host session.
+
+Deviation, found during the build: the approved plan made Gson a normal dependency. `RobotCore` 12.0.0 already bundles `gson-2.8.0.jar` and NanoHTTPD's classes (checked inside the AAR), so Gson is now `compileOnly`. PLAN.md updated.
