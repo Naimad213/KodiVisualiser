@@ -10,7 +10,7 @@
   provideApp(app);
 
   onMount(() => {
-    void app.start();
+    app.start();
     return () => app.link.disconnect();
   });
 

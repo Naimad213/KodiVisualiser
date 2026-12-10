@@ -1,6 +1,7 @@
 package com.kodivisualizer;
 
 import com.kodivisualizer.core.Engine;
+import com.kodivisualizer.core.StartFrame;
 
 /**
  * What robot code calls. Every method is safe from any thread and none of them
@@ -19,12 +20,41 @@ import com.kodivisualizer.core.Engine;
 public final class KodiVisualizer {
     public static final String VERSION = "0.1.0";
 
+    private static volatile StartFrame frame = new StartFrame(0, 0, 90);
+
     private KodiVisualizer() {
     }
 
     /** Where the robot is, for the next {@link #update()}. */
     public static void pose(double x, double y, double heading) {
         Engine.INSTANCE.telemetry.pose(x, y, heading);
+    }
+
+    /**
+     * For a follower that works in millimeters from where it started, such as
+     * KodiPursuit: where that start is on the field, in inches, and which way the
+     * robot faces there, in degrees counterclockwise from +x.
+     */
+    public static void startAt(double xInches, double yInches, double headingDegrees) {
+        frame = new StartFrame(xInches, yInches, headingDegrees);
+    }
+
+    /**
+     * Where the robot is in that start frame: millimeters to the right and
+     * forward of the start, and degrees counterclockwise from the start heading.
+     */
+    public static void poseMm(double xMm, double yMm, double headingDegrees) {
+        StartFrame current = frame;
+        double[] field = current.toField(xMm, yMm);
+        pose(field[0], field[1], Math.toRadians(current.heading(headingDegrees)));
+    }
+
+    /** {@link #path} for points in millimeters in the start frame. */
+    public static void pathMm(String id, double[][] points) {
+        if (points == null) {
+            return;
+        }
+        path(id, frame.toField(points));
     }
 
     /** A named value to show, for the next {@link #update()}. */

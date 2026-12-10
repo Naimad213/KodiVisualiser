@@ -1,6 +1,5 @@
-import { getContext, setContext } from "svelte";
-import type { ProjectDoc } from "../io";
-import type { Command } from "../model/commands";
+/** Every edit is a function from one document to the next. */
+export type Command<T> = (doc: T) => T;
 
 const HISTORY_LIMIT = 200;
 /** Edits sharing a coalesce key this close together form one undo step. */
@@ -11,19 +10,19 @@ const COALESCE_MS = 1000;
  * so undo history is a list of earlier documents and "unsaved" is a
  * reference comparison against the last saved one.
  */
-export class ProjectStore {
-  doc = $state.raw<ProjectDoc>()!;
-  #undo = $state.raw<ProjectDoc[]>([]);
-  #redo = $state.raw<ProjectDoc[]>([]);
-  #saved = $state.raw<ProjectDoc>()!;
-  #transactionBase: ProjectDoc | null = null;
+export class ProjectStore<T> {
+  doc = $state.raw<T>(undefined as T);
+  #undo = $state.raw<T[]>([]);
+  #redo = $state.raw<T[]>([]);
+  #saved = $state.raw<T>(undefined as T);
+  #transactionBase: T | null = null;
   #lastCoalesced: { key: string; at: number } | null = null;
 
   canUndo = $derived(this.#undo.length > 0);
   canRedo = $derived(this.#redo.length > 0);
   dirty = $derived(this.doc !== this.#saved);
 
-  constructor(doc: ProjectDoc) {
+  constructor(doc: T) {
     this.doc = doc;
     this.#saved = doc;
   }
@@ -32,7 +31,7 @@ export class ProjectStore {
    * Apply an edit as one undo step. Edits passing the same `coalesce` key in
    * quick succession merge, so typing a value is a single step.
    */
-  apply(command: Command, options: { coalesce?: string } = {}) {
+  apply(command: Command<T>, options: { coalesce?: string } = {}) {
     if (this.#transactionBase) {
       this.preview(command);
       return;
@@ -54,7 +53,7 @@ export class ProjectStore {
   }
 
   /** Show an edit without recording it; `commit` records everything since as one step. */
-  preview(command: Command) {
+  preview(command: Command<T>) {
     this.#transactionBase ??= this.doc;
     this.doc = command(this.doc);
   }
@@ -90,7 +89,7 @@ export class ProjectStore {
   }
 
   /** Open a different document. History starts over. */
-  load(doc: ProjectDoc, options: { saved?: boolean } = {}) {
+  load(doc: T, options: { saved?: boolean } = {}) {
     this.#transactionBase = null;
     this.#lastCoalesced = null;
     this.#undo = [];
@@ -103,18 +102,8 @@ export class ProjectStore {
     this.#saved = this.doc;
   }
 
-  #record(doc: ProjectDoc) {
+  #record(doc: T) {
     this.#undo = [...this.#undo, doc].slice(-HISTORY_LIMIT);
     this.#redo = [];
   }
-}
-
-const CONTEXT_KEY = Symbol("project");
-
-export function provideProject(project: ProjectStore) {
-  setContext(CONTEXT_KEY, project);
-}
-
-export function useProject(): ProjectStore {
-  return getContext<ProjectStore>(CONTEXT_KEY);
 }

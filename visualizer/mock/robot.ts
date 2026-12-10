@@ -1,14 +1,12 @@
 /**
- * A pretend robot: it drives a route with the planner's own motion math and
- * has config values that cover every wire type. Editing the "Drive" values
- * changes how it moves, so the app can be tried without a Control Hub.
+ * A pretend robot on the BIOBUZZ field, driven by the ported KodiPursuit
+ * follower. Editing the KodiConfig or Drive values changes how it moves, so the
+ * app can be tried without a Control Hub. A second class of values covers the
+ * other wire types.
  */
-import { DEFAULT_SETTINGS } from "../src/core/config/defaults";
-import { robotPoseAt } from "../src/core/sim/pose";
-import type { AtomicPath, Path, Settings, StartPose } from "../src/core/types";
-import { createSegment } from "../src/core/utils/normalize";
-import { flattenToAtomicSegments } from "../src/core/utils/pathTraversal";
-import { calculateVisualizationPathTime } from "../src/core/utils/timeCalculator";
+import { fromField, toField, toPoints, type StartPose } from "../src/planner/model";
+import { DEFAULT_DRIVE, TUNED, missing, type PursuitParams } from "../src/pursuit/params";
+import { STEP_SECONDS, Simulation, type Sample } from "../src/pursuit/sim";
 import type {
   ConfigField,
   ConfigGroup,
@@ -20,10 +18,33 @@ import type {
 import { coerceValue } from "../src/protocol/values";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
+const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
 const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
 
-const ROUTES = ["LOOP", "FIGURE_EIGHT", "STRAIGHT"] as const;
-type Route = (typeof ROUTES)[number];
+const START: StartPose = { x: 36, y: 24, heading: 90 };
+
+/** Waypoints as field points, with an end heading in the start frame or none. */
+const ROUTES = {
+  LOOP: [
+    [106, 24],
+    [120, 70],
+    [106, 118],
+    [36, 118],
+    [22, 70],
+    [36, 24, 0],
+  ],
+  SHUTTLE: [
+    [24, 100, 0],
+    [36, 24, 0],
+  ],
+  CORNERS: [
+    [118, 24, -90],
+    [118, 118, -180],
+    [24, 118, 90],
+    [36, 24, 0],
+  ],
+} satisfies Record<string, number[][]>;
+type Route = keyof typeof ROUTES;
 
 interface Definition {
   group: string;
@@ -46,69 +67,27 @@ const field = (
   extra: Partial<Definition> = {},
 ): Definition => ({ group, path: path.split("."), type, value, ...extra });
 
-const point = (x: number, y: number) => ({ x, y });
-
-function curve(x: number, y: number, ...controls: [number, number][]): AtomicPath {
-  const segment = createSegment(x, y);
-  segment.controlPoints = controls.map(([cx, cy]) => point(cx, cy));
-  return segment;
-}
-
-/** Each route ends where it starts (or comes back), so it can repeat forever. */
-function routeLines(route: Route): { start: StartPose; lines: Path[] } {
-  const start: StartPose = { x: 36, y: 36, headingDeg: 0 };
-  switch (route) {
-    case "LOOP":
-      return {
-        start,
-        lines: [
-          curve(106, 36, [71, 20]),
-          curve(106, 106, [122, 71]),
-          curve(36, 106, [71, 122]),
-          curve(36, 36, [20, 71]),
-        ],
-      };
-    case "FIGURE_EIGHT":
-      return {
-        start,
-        lines: [
-          curve(106, 106, [100, 30], [42, 112]),
-          curve(106, 36, [135, 71]),
-          curve(36, 106, [42, 30], [100, 112]),
-          curve(36, 36, [7, 71]),
-        ],
-      };
-    case "STRAIGHT":
-      return {
-        start,
-        lines: [curve(106, 36), curve(36, 36)],
-      };
-  }
-}
-
 export class MockRobot {
   revision = 1;
   #fields = new Map<string, Definition>();
-  #time = 0;
   #uptime = 0;
+  #owed = 0;
   #seq = 0;
   #laps = 0;
-  #route!: ReturnType<typeof routeLines>;
-  #timeline!: ReturnType<typeof calculateVisualizationPathTime>;
+  #sim!: Simulation;
+  #last: Sample | null = null;
   #pathsDirty = true;
 
   constructor() {
     const positions = [0, 450, 900];
     for (const definition of [
       field(DRIVE, "running", "boolean", true),
-      field(DRIVE, "route", "enum", "LOOP", { options: [...ROUTES] }),
-      field(DRIVE, "maxVelocity", "double", 40),
-      field(DRIVE, "maxAcceleration", "double", 35),
-      field(DRIVE, "PID.kP", "double", 0.1),
-      field(DRIVE, "PID.kI", "double", 0),
-      field(DRIVE, "PID.kD", "double", 0.012),
+      field(DRIVE, "route", "enum", "LOOP", { options: Object.keys(ROUTES) }),
+      field(DRIVE, "speed", "double", DEFAULT_DRIVE.speed),
+      field(DRIVE, "turnSpeed", "double", DEFAULT_DRIVE.turnSpeed),
       field(DRIVE, "kStatic", "float", 0.08),
       field(DRIVE, "lapCount", "int", 0),
+      ...Object.entries(TUNED).map(([name, value]) => field(TUNING, name, "double", value)),
       field(ARM, "stages", "int", 3, { min: 1, max: 6 }),
       ...positions.map((ticks, index) =>
         field(ARM, `positions.${index}`, "int", ticks),
@@ -121,7 +100,7 @@ export class MockRobot {
     ]) {
       this.#fields.set(idOf(definition), definition);
     }
-    this.#plan();
+    this.#restart();
   }
 
   schema(): ConfigGroup[] {
@@ -190,51 +169,68 @@ export class MockRobot {
     return { ...head, ok: true, value: target.value };
   }
 
-  /** Advance the simulation. */
+  /** Advance the simulation, in the follower's own 10 ms steps. */
   step(milliseconds: number): void {
     this.#uptime += milliseconds;
-    if (!this.#value("running")) return;
-    this.#time += milliseconds / 1000;
-    const total = this.#timeline.totalTime;
-    if (total > 0 && this.#time >= total) {
-      this.#laps += Math.floor(this.#time / total);
-      this.#time %= total;
-      this.#fields.get(`${DRIVE}/lapCount`)!.value = this.#laps;
+    if (!this.#value(DRIVE, "running")) return;
+    // A stalled computer should not turn into a burst of catching up.
+    this.#owed = Math.min(this.#owed + milliseconds / 1000, 0.5);
+    const params = this.#params();
+    const drive = {
+      ...DEFAULT_DRIVE,
+      speed: this.#number(DRIVE, "speed"),
+      turnSpeed: this.#number(DRIVE, "turnSpeed"),
+    };
+    while (this.#owed >= STEP_SECONDS) {
+      this.#owed -= STEP_SECONDS;
+      if (!this.#sim.controller.running) {
+        if (this.#sim.status !== "FINISHED") return;
+        this.#laps++;
+        this.#fields.get(`${DRIVE}/lapCount`)!.value = this.#laps;
+        this.#sim.start(this.#waypoints(), params);
+      }
+      this.#last = this.#sim.step(params, drive);
     }
   }
 
   telemetry(): Telemetry {
-    const pose = robotPoseAt(
-      this.#time,
-      this.#timeline.timeline,
-      this.#route.start,
-      this.#route.lines,
-      this.#settings(),
-    );
-    const heading = (pose.heading * Math.PI) / 180;
+    const sim = this.#sim;
+    const at = toField(START, sim.x, sim.y);
+    const sample = this.#last;
+    const running = Boolean(this.#value(DRIVE, "running"));
+    const status =
+      sim.status === "NOT_TUNED"
+        ? `NOT_TUNED: set ${missing(this.#params())}`
+        : running
+          ? sim.status
+          : "stopped";
+    const three = (a: number, b: number, c: number, digits: number) =>
+      [a, b, c].map((v) => v.toFixed(digits)).join(" / ");
     return {
       type: "telemetry",
       seq: ++this.#seq,
       timeMs: Math.round(this.#uptime),
-      pose: { x: pose.x, y: pose.y, heading },
+      pose: { x: at.x, y: at.y, heading: ((START.heading + sim.heading) * Math.PI) / 180 },
       entries: [
-        { key: "status", value: this.#value("running") ? "driving" : "stopped" },
-        { key: "x", value: pose.x.toFixed(1) },
-        { key: "y", value: pose.y.toFixed(1) },
-        { key: "heading (deg)", value: pose.heading.toFixed(0) },
-        { key: "route", value: String(this.#value("route")) },
+        { key: "Pathing", value: status },
+        { key: "Waypoint", value: String(sample?.index ?? 0) },
+        { key: "Dist to Target", value: `${(sample?.dist ?? 0).toFixed(1)} mm` },
+        { key: "Error X/Y/T", value: three(sample?.errX ?? 0, sample?.errY ?? 0, sample?.errTheta ?? 0, 1) },
+        { key: "Power X/Y/R", value: three(sample?.powerX ?? 0, sample?.powerY ?? 0, sample?.powerR ?? 0, 2) },
+        { key: "route", value: String(this.#value(DRIVE, "route")) },
         { key: "lap", value: String(this.#laps) },
       ],
     };
   }
 
+  /** The legs the follower is chasing, from the start through each waypoint. */
   paths(): RobotPath[] {
-    return flattenToAtomicSegments(this.#route.start, this.#route.lines).map(
-      ({ curve: shape }, index) => ({
-        id: `segment-${index + 1}`,
-        points: shape.sample(40).map(({ x, y }) => [round(x), round(y)]),
-      }),
-    );
+    const stops = ROUTES[this.#value(DRIVE, "route") as Route];
+    const points: [number, number][] = [
+      [START.x, START.y],
+      ...stops.map(([x, y]): [number, number] => [x, y]),
+    ];
+    return [{ id: "route", points }];
   }
 
   /** True once after the route changed. */
@@ -244,49 +240,47 @@ export class MockRobot {
     return dirty;
   }
 
-  #value(name: string): WireValue {
-    return this.#fields.get(`${DRIVE}/${name}`)!.value;
+  #value(group: string, name: string): WireValue {
+    return this.#fields.get(`${group}/${name}`)!.value;
   }
 
-  #number(name: string, fallback: number): number {
-    const value = this.#value(name);
-    return typeof value === "number" && value > 0 ? value : fallback;
+  /** A tuning figure; the strings for infinities count as 0, as unset. */
+  #number(group: string, name: string): number {
+    const value = this.#value(group, name);
+    return typeof value === "number" ? value : 0;
   }
 
-  #settings(): Settings {
-    const velocity = this.#number("maxVelocity", 1);
-    const acceleration = this.#number("maxAcceleration", 1);
-    return {
-      ...DEFAULT_SETTINGS,
-      forwardVelocity: velocity,
-      strafeVelocity: velocity,
-      maxAcceleration: acceleration,
-      maxDeceleration: acceleration,
-    };
+  /** Read afresh each time, as the robot reads KodiConfig every loop. */
+  #params(): PursuitParams {
+    return Object.fromEntries(
+      Object.keys(TUNED).map((name) => [name, this.#number(TUNING, name)]),
+    ) as unknown as PursuitParams;
   }
 
-  #plan(): void {
-    this.#route = routeLines(this.#value("route") as Route);
-    this.#timeline = calculateVisualizationPathTime(
-      this.#route.start,
-      this.#route.lines,
-      this.#settings(),
+  #waypoints() {
+    const stops: number[][] = ROUTES[this.#value(DRIVE, "route") as Route];
+    return toPoints(
+      stops.map(([x, y, heading]) => ({
+        ...fromField(START, { x, y }),
+        heading: heading ?? null,
+      })),
     );
+  }
+
+  /** Put the robot back on its start and run the route from there. */
+  #restart(): void {
+    this.#sim = new Simulation();
+    this.#last = null;
+    this.#sim.start(this.#waypoints(), this.#params());
   }
 
   #applied(id: string): void {
     if (id === `${DRIVE}/route`) {
-      this.#plan();
-      this.#time = 0;
+      this.#restart();
       this.#pathsDirty = true;
-    } else if (
-      id === `${DRIVE}/maxVelocity` ||
-      id === `${DRIVE}/maxAcceleration`
-    ) {
-      // Keep the robot at the same fraction of the lap under the new speed.
-      const before = this.#timeline.totalTime;
-      this.#plan();
-      if (before > 0) this.#time *= this.#timeline.totalTime / before;
+    } else if (id.startsWith(`${TUNING}/`)) {
+      // A run that gave up starts again once a value is changed.
+      if (!this.#sim.controller.running) this.#restart();
     } else if (id === `${ARM}/stages`) {
       this.#resize(this.#fields.get(id)!.value as number);
     }
@@ -310,8 +304,4 @@ export class MockRobot {
 
 function idOf(definition: Definition): string {
   return `${definition.group}/${definition.path.join("/")}`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

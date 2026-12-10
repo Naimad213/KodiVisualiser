@@ -6,6 +6,7 @@ import { parseServerMessage } from "../src/protocol/validate";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
 const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
+const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
 
 let server: MockServer;
 let socket: WebSocket;
@@ -91,8 +92,8 @@ describe("mock robot", () => {
     await next("configSchema");
     await next("path");
 
-    expect(await patch(`${DRIVE}/route`, "STRAIGHT")).toMatchObject({ ok: true });
-    expect((await next("path")).paths).toHaveLength(2);
+    expect(await patch(`${DRIVE}/route`, "SHUTTLE")).toMatchObject({ ok: true });
+    expect((await next("path")).paths[0].points).toHaveLength(3);
 
     expect(await patch(`${DRIVE}/running`, false)).toMatchObject({ ok: true, value: false });
     const stopped = await next("telemetry", (m) =>
@@ -113,6 +114,28 @@ describe("mock robot", () => {
       ok: false,
       error: { code: "unknown_field" },
     });
+  });
+
+  it("drives its route with the follower and obeys its tuning values", async () => {
+    send({ type: "hello", protocol: 1 });
+    await next("configSchema");
+    const pathing = (m: { entries: { key: string; value: string }[] }) =>
+      m.entries.find((e) => e.key === "Pathing")!.value;
+
+    expect(pathing(await next("telemetry"))).toBe("RUNNING");
+    expect(await patch(`${TUNING}/hV`, 0)).toMatchObject({ ok: true });
+    expect(await patch(`${TUNING}/vV`, 0)).toMatchObject({ ok: true });
+    expect(await patch(`${TUNING}/rV`, 0)).toMatchObject({ ok: true });
+    // With no power allowed the robot stays where it is.
+    received.length = 0;
+    const held = await next("telemetry");
+    const later = await next("telemetry", (m) => m.seq > held.seq + 4);
+    expect(later.pose).toEqual(held.pose);
+
+    // A route started with those values refuses to run, and says why.
+    expect(await patch(`${DRIVE}/route`, "CORNERS")).toMatchObject({ ok: true });
+    received.length = 0;
+    expect(pathing(await next("telemetry"))).toBe("NOT_TUNED: set hV, vV, rV");
   });
 
   it("resends the schema when an array changes size and refuses the old revision", async () => {

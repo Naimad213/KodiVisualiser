@@ -9,7 +9,7 @@
     "strict": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client", "svelte"]
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "mock/**/*.ts", "vite.config.ts"]
 }

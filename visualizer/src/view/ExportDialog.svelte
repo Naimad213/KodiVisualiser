@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Copy, Download, X } from "@lucide/svelte";
-  import type { ExportMode } from "../core/lib/codegen";
-  import { toClassName } from "../core/lib/codegen/identifiers";
+  import { exportJava } from "../planner/export";
   import { download, useApp } from "./app.svelte";
 
   let { onclose }: { onclose: () => void } = $props();
@@ -9,18 +8,10 @@
   const app = useApp();
   let dialog: HTMLDialogElement;
   let output = $state<HTMLElement>();
-  let language = $state<"java" | "kotlin">("java");
-  let mode = $state<ExportMode>("class");
-  let mirror = $state(false);
+  let tuning = $state(true);
   let copied = $state("");
 
-  const result = $derived.by(() => {
-    try {
-      return { code: app.code(language, mode, mirror), error: null };
-    } catch (error) {
-      return { code: "", error: (error as Error).message };
-    }
-  });
+  const code = $derived(exportJava(app.project.doc, tuning));
 
   $effect(() => dialog.showModal());
 
@@ -28,7 +19,7 @@
     try {
       // The robot serves plain http, where the clipboard API is not available.
       if (navigator.clipboard) {
-        await navigator.clipboard.writeText(result.code);
+        await navigator.clipboard.writeText(code);
       } else {
         const range = document.createRange();
         range.selectNodeContents(output!);
@@ -43,11 +34,8 @@
   }
 
   function save() {
-    const extension = language === "java" ? "java" : "kt";
-    // A Java file has to be named after its public class.
-    const declared = /\bclass\s+(\w+)/.exec(result.code)?.[1];
-    const name = declared ?? toClassName(app.fileName, "AutoPath");
-    download(`${name}.${extension}`, result.code, "text/plain");
+    // Lines to paste into an OpMode, not a class that compiles on its own.
+    download(`${app.fileName.trim() || "auto"}-kodi.txt`, code, "text/plain");
   }
 </script>
 
@@ -60,39 +48,21 @@
   </header>
 
   <div class="options">
-    <label>
-      Language
-      <select bind:value={language}>
-        <option value="java">Java</option>
-        <option value="kotlin">Kotlin</option>
-      </select>
-    </label>
-    <label>
-      What to write
-      <select bind:value={mode}>
-        <option value="class">Path class</option>
-        <option value="full">Whole OpMode</option>
-        <option value="coordinates">Poses only</option>
-      </select>
-    </label>
     <label class="check">
-      <input type="checkbox" bind:checked={mirror} />
-      Mirror for the other alliance
+      <input type="checkbox" bind:checked={tuning} />
+      Include the pursuit values
     </label>
+    <span class="hint">Java for KodiPursuit. Paste it into your OpMode.</span>
   </div>
 
-  {#if result.error}
-    <p class="error" role="alert">These paths cannot be exported: {result.error}</p>
-  {:else}
-    <pre bind:this={output} tabindex="-1"><code>{result.code}</code></pre>
-  {/if}
+  <pre bind:this={output} tabindex="-1"><code>{code}</code></pre>
 
   <footer>
     <span role="status" class="hint">{copied}</span>
-    <button class="btn" onclick={save} disabled={!result.code}>
+    <button class="btn" onclick={save} >
       <Download size={16} aria-hidden="true" /> Download
     </button>
-    <button class="btn primary" onclick={copy} disabled={!result.code}>
+    <button class="btn primary" onclick={copy} >
       <Copy size={16} aria-hidden="true" /> Copy
     </button>
   </footer>
@@ -149,25 +119,11 @@
     padding: 0.75rem 1rem;
   }
 
-  .options label {
-    display: grid;
-    gap: 0.15rem;
-    font-size: 0.8rem;
-    color: var(--ink-soft);
-  }
-
-  .options select {
-    font-size: 0.93rem;
-    color: var(--ink);
-  }
-
   .options .check {
     display: flex;
     align-items: center;
     gap: 0.45rem;
     height: var(--control);
-    font-size: 0.93rem;
-    color: var(--ink);
   }
 
   pre {
@@ -182,10 +138,5 @@
     font-size: 0.82rem;
     line-height: 1.5;
     tab-size: 4;
-  }
-
-  .error {
-    padding: 0.75rem 1rem;
-    color: var(--bad);
   }
 </style>

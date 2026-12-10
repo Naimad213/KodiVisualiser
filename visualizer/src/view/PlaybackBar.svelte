@@ -1,32 +1,20 @@
 <script lang="ts">
   import { Pause, Play, Repeat, RotateCcw } from "@lucide/svelte";
-  import { getAngularDifference } from "../core/utils/math";
-  import { flattenToAtomicSegments } from "../core/utils/pathTraversal";
   import { useApp } from "./app.svelte";
 
   const app = useApp();
-  const { playback, project, editor } = app;
+  const { playback } = app;
 
-  const segments = $derived(flattenToAtomicSegments(project.doc.startPoint, project.doc.lines));
-  /** One block per path and wait, as wide as the time it takes. */
-  const blocks = $derived(
-    playback.prediction.timeline.map((event, index) => {
-      const path = segments.findIndex((s) => s.line.id === event.lineId);
-      return {
-        key: `${index}-${event.lineId ?? "wait"}`,
-        wait: event.type === "wait",
-        lineId: event.lineId,
-        // A "wait" that changes heading is the robot turning on the spot.
-        label:
-          event.type !== "wait"
-            ? String(path + 1)
-            : Math.abs(getAngularDifference(event.startHeading ?? 0, event.targetHeading ?? 0)) > 0.5
-              ? "Turn"
-              : "Wait",
-        seconds: event.duration,
-      };
-    }),
-  );
+  /** One block per waypoint chased, as wide as the time spent on it. */
+  const blocks = $derived.by(() => {
+    const found: { index: number; steps: number }[] = [];
+    for (const sample of app.run.samples) {
+      const last = found.at(-1);
+      if (last?.index === sample.index) last.steps++;
+      else found.push({ index: sample.index, steps: 1 });
+    }
+    return found;
+  });
 
   function clock(seconds: number): string {
     const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
@@ -59,14 +47,9 @@
 
   <div class="track">
     <div class="blocks" aria-hidden="true">
-      {#each blocks as block (block.key)}
-        <div
-          class="block"
-          class:wait={block.wait}
-          class:selected={!block.wait && block.lineId !== undefined && editor.selectedPathIds.includes(block.lineId)}
-          style:flex-grow={block.seconds}
-        >
-          <span>{block.label}</span>
+      {#each blocks as block (block.index)}
+        <div class="block" class:selected={app.selected === block.index} style:flex-grow={block.steps}>
+          <span>{block.index + 1}</span>
         </div>
       {/each}
     </div>
@@ -161,17 +144,12 @@
     border-radius: 0 var(--radius) var(--radius) 0;
   }
 
-  .block.selected {
-    background: var(--accent);
+  .block:nth-child(even) {
+    background: oklch(0.43 0.13 278);
   }
 
-  .block.wait {
-    background: repeating-linear-gradient(
-      135deg,
-      var(--bar-raised) 0 5px,
-      transparent 5px 9px
-    );
-    color: var(--on-bar-soft);
+  .block.selected {
+    background: var(--accent);
   }
 
   .head {

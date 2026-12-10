@@ -16,9 +16,45 @@
 - Do not push, create a GitHub repository or publish.
 - `C:\Users\oknvs` is itself a git repository. Run git only inside this folder's own repository.
 
+## Change of 2026-12-10: the planner follows KodiPursuit
+
+After version 0.1.0 was built, the user asked for the app to work only on the BIOBUZZ field and for the robot's movement to follow their own pure pursuit follower (`KodiPursuit`). Two choices were confirmed by the user: the planner is waypoints only, and the simulation starts from the tuning values in their tests. This section and the passages marked "(changed)" replace the Pedro Pathing planner described by the first approved plan. The protocol, the Java server, live telemetry and `@Config` tuning are unchanged.
+
+### Source of truth
+
+The follower in `C:\Users\oknvs\AndroidStudioProjects\KodiPursuit`, read only: `PursuitController`, `PursuitParams`, `KodiPID`, `PursuitMath` (`followPoint`, `mecanumMix`, `fieldToRobot`, `robotToField`) and `MotionMath.glide`. Its `KodiConfig` values are all 0 on purpose, so the app starts from `TestParams.tuned()`: `targetR` 350, `targetT` 1.5, `hV vV` 0.7, `hA vA` 1.0, `hBr vBr` 300, `rV` 0.3, `rA` 0.5, `rBr` 30, `toleranceXY` 30, `toleranceR` 3, `timeoutSec` 10, glide decelerations 2000 and 3000, `kalmanQ` 0.1, `kalmanR` 1. The two filter values are editable, saved and exported with the rest, but the filter is not simulated.
+
+### Frames and units
+
+- The field stays 141.5 inches square, origin bottom left, heading counterclockwise from +x.
+- A path has a start pose on the field (inches, degrees) and waypoints in the **robot's start frame**: x millimetres to the robot's right, y millimetres forward, heading in degrees counterclockwise from the start heading, or empty for "keep the heading target". These are exactly the arguments of `goTo`.
+- **Two heading conventions.** The field counts headings from +x. The follower counts from its own +Y: in `PursuitMath.robotToField`, heading 0 faces +Y with +X to the right. The follower's frame is the robot's frame at the start, where its localization reads `(0, 0, 0)` (as in `AutoTemplate`). So a follower heading `theta` is field heading `h + theta`, where `h` is the field heading the robot starts with, and the follower's whole frame is the field frame turned by `h - 90`.
+- With start `(sx, sy, h)`: `fieldX = sx + (x cos(h-90) + y cos h) / 25.4`, `fieldY = sy + (x sin(h-90) + y sin h) / 25.4`. At `h = 90` this is `sx + x / 25.4, sy + y / 25.4`; at `h = 0` (facing +x) the robot's right is field -y. Waypoint headings and `poseMm` headings are `theta` and need no other conversion; exported `goTo` calls use the stored numbers unchanged. `protocol/fixtures/frames.json` holds the app and the library to the same cases. A team whose localization starts at another pose must convert it to this frame first; the guide says so.
+
+### Port and simulation
+
+- `visualizer/src/pursuit/` ports the five classes above to TypeScript without changing their behaviour.
+- The simulated drive follows the real `KodiMecanumDrive`, not the simpler model in the follower's tests: field power is turned into the robot frame (`fieldToRobot`) and mixed by `mecanumMix`, which scales the wheels when they would pass 1. The motion is read back from the wheels as `strafe = (fl - bl - fr + br) / 4`, `forward = (fl + bl + fr + br) / 4`, `turn = (fl + bl - fr - br) / 4` (clockwise), times 1200 mm/s and 400 deg/s (the figures the follower's tests use), with no inertia. Steps of 10 ms, at most 60 s. The Kalman velocity filter is not simulated; the glide prediction uses the simulated velocity.
+- The port is compared, step by step, with runs recorded from the Java classes themselves (`visualizer/test/golden/pursuit.json`): a small program compiled against copies of the classes, using the drive model above, so the same model runs on both sides. One recorded run turns and drives at full power, where the mix matters.
+
+### The planner
+
+- Place, drag, reorder and delete waypoints; set the start pose; edit every pursuit value and the drive figures; play the run. Playback shows the simulated robot, the path it actually drives, the predicted stop point, and how the run ended (`FINISHED`, `TIMED_OUT`, `NOT_TUNED`, or still running at 60 s).
+- Files are `.kodi.json`: `{format: "kodi-path", version: 1, start, waypoints, pursuit, drive}`. Keys the app does not know are written back unchanged.
+- Export writes Java for KodiPursuit: the `KodiConfig.setPursuitConstants` and `setTolerance` calls, `goTo(...).execute()`, and the `KodiVisualizer.startAt` line.
+
+### Library and mock
+
+- `KodiVisualizer.startAt(xInches, yInches, headingDegrees)`, `.poseMm(xMm, yMm, headingDegrees)` and `.pathMm(id, points)` convert KodiPursuit coordinates to field coordinates with the formula above, so a team does not do it by hand. `pose` and `path` stay as they are.
+- The mock robot drives a BIOBUZZ route with the same port. Its Config tab has a `KodiConfig` group with the follower's field names, and editing them changes how it drives. It keeps a second group that covers the other wire types.
+
+### Removed
+
+Bezier curves, Pedro heading modes, `.pp` files, Pedro Java and Kotlin export, the other field images, and the borrowed model, motion, project-file and code generation code with its tests. Git history keeps them. What is still borrowed: the field image, the viewport and snapping helpers, the undo history and the playback clock.
+
 ## Goal
 
-One tool that plans Pedro Pathing autonomous paths and also works like FTC Dashboard: it draws the robot live on the field and lets you change `@Config` values while code runs. Other FTC teams install it as a Gradle dependency.
+One tool that plans waypoint paths for the team's pure pursuit follower on the BIOBUZZ field (changed) and also works like FTC Dashboard: it draws the robot live on the field and lets you change `@Config` values while code runs. Other FTC teams install it as a Gradle dependency.
 
 ## Acceptance criteria
 
@@ -27,16 +63,16 @@ One tool that plans Pedro Pathing autonomous paths and also works like FTC Dashb
 3. Editing a value in the browser changes the Java static field, and the app shows the stored value or the reason it was rejected.
 4. The whole app can be exercised without a Control Hub, against a mock server and against the real Java server running on the desktop.
 5. The protocol is typed and defined before application code. Java and TypeScript test the same JSON fixtures.
-6. The app lets you plan paths, play them back, open and save `.pp` files and export Java code.
+6. (changed) The app lets you plan waypoint paths on the BIOBUZZ field, play them back as the KodiPursuit follower would drive them, open and save `.kodi.json` files and export Java for KodiPursuit.
 7. Prose written for this project (README, docs, UI text, comments) passes the `humanizer` rules and the invisible character cleanup from `watermarks-remover`.
 
 ## Non-goals for 0.1.0
 
-Obstacles and the collision view, the optimizer, the pen tool, the curve-through generator, GIF and image export, multi-file overlays, onion layers, ruler and protractor, custom field and robot images, and the piecewise heading editor. Project files that use these still open, and saving keeps their data. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
+(changed) Curved paths, other seasons' fields, `.pp` files, Pedro code export, obstacle or collision checks, and simulating motor inertia, battery sag, wheel slip or the Kalman filter. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
 
 ## Starting point
 
-- The logic comes from the Pedro Pathing visualizer copy at `../Visualizer-main` (Apache 2.0, Svelte 5 and TypeScript). LICENSE and NOTICE come with it, and NOTICE records the changes.
+- (changed: see the 2026-12-10 section) The remaining borrowed code comes from the Pedro Pathing visualizer copy at `../Visualizer-main` (Apache 2.0, Svelte 5 and TypeScript). LICENSE and NOTICE come with it, and NOTICE records the changes.
 - The FTC SDK hooks follow FTC Dashboard (MIT): `@OnCreate`, `@WebHandlerRegistrar`, a `DexFile` scan for annotated classes, and NanoWSD. Source: `FtcDashboard.java` in `acmerobotics/ftc-dashboard`.
 - FTC SDK on `master` is 12.0.0, compileSdk 30, minSdk 24, Java 8.
 - Pedro Pathing is at 3.0.2. `Follower.pose()` returns the current pose. Coordinates are inches from the bottom-left corner, heading in radians, counterclockwise from +x.
@@ -65,24 +101,7 @@ Two Java modules so that `core` can be tested and run on a desktop with no Andro
 
 ## Borrowed and new
 
-Borrowed into `visualizer/src/core`, keeping the original folder names. This is the import closure of what version 0.1.0 uses, checked against the source:
-
-- `types.ts`, `config/`, `io/`
-- `model/commands.ts`, `model/curve.ts`, `model/mirror.ts`
-- `sim/motionProfile.ts`, `sim/pose.ts`
-- `utils/animation.ts`, `color.ts`, `filename.ts`, `headingInterpolation.ts`, `ids.ts`, `math.ts`, `normalize.ts`, `pathTraversal.ts`, `settingsPersistence.ts`, `timeCalculator.ts`
-- `lib/codegen/`, `lib/scene/stroke.ts`
-- `view/viewport.ts`, `view/fieldMap.ts`, `view/snap.ts`, `view/scene/svgPath.ts`
-- `state/project.svelte.ts`, `state/editor.svelte.ts`, `state/playback.svelte.ts`
-- the tests that cover these files, with their fixtures and golden output, and the field images. Image URLs become relative so the app works under `/kodi/`.
-
-Three files are edited so that nothing outside this list is imported, and `io/project.ts` is edited to keep the `settings` block of files from before 2.0.0 (as `legacySettings`), which the original drops on save:
-
-- `state/editor.svelte.ts`: remove the optimizer methods and the `optimizing` flag, the pen stroke state and `commitPenStroke`, and `curveThroughAll`. That drops its imports of `lib/optimizer`, `lib/pen` and `lib/toast`.
-- `state/playback.svelte.ts`: remove overlays and collisions. That drops its imports of `state/overlays.svelte.ts` and `model/collision.ts`.
-- `config/defaults.ts` and `view/fieldMap.ts`: relative image URLs.
-
-Every component, the layout and the styling are new.
+(changed) Still borrowed from the Pedro Pathing visualizer, under `visualizer/src/core`: `view/viewport.ts`, `view/snap.ts`, `view/scene/svgPath.ts` (`polylinePath`), `utils/animation.ts`, `utils/math.ts`, `state/project.svelte.ts` (undo history, made generic) and the BIOBUZZ field image. LICENSE and NOTICE stay, and NOTICE records the changes. `visualizer/src/pursuit` is a port of the user's own KodiPursuit classes. Every component, the layout and the styling are new.
 
 ## Protocol, version 1
 
@@ -199,18 +218,18 @@ Android module: `@OnCreate` starts the server and scans for `@Config` on a backg
 
 ## Mock server
 
-`npm run mock` serves protocol 1 on `localhost:8030`: a robot driving a path with the borrowed motion math, sample `@Config` groups that cover every type, edits that change how it drives, and real error replies. `npm run dev` connects to it by default. The app derives the default address from the page host when the robot serves it, and the address can be edited.
+(changed) `npm run mock` serves protocol 1 on `localhost:8030`: a robot driving a BIOBUZZ route with the ported pursuit follower, a `KodiConfig` group and a group covering the other types, edits that change how it drives, and real error replies. `npm run dev` connects to it by default. The app derives the default address from the page host when the robot serves it, and the address can be edited.
 
 ## Interface
 
-Designed with the `impeccable` skill. A connection bar (address, state, latency), the field with path editing and live overlay (robot, trail, robot-sent paths), a side panel with Path, Config and Telemetry tabs, and a playback bar. The Config tab groups fields by class, has search, applies a value on Enter or blur (toggles at once), and shows pending, saved and rejected states.
+Designed with the `impeccable` skill. A connection bar (address, state, latency), the BIOBUZZ field with waypoint editing and live overlay (robot, trail, robot-sent paths), a side panel with Path, Config and Telemetry tabs, and a playback bar. (changed) The Config tab groups fields by class, has search, applies a value on Enter or blur (toggles at once), and shows pending, saved and rejected states.
 
 Architecture and message-flow diagrams are made with the `diagram-design` skill and live in `docs/`.
 
 ## Order of work
 
 1. Protocol types, validators and fixtures.
-2. Borrowed logic and its tests.
+2. Borrowed logic and its tests. (changed: later replaced by the pursuit port)
 3. Mock server.
 4. Java `core`, tests and desktop harness.
 5. Interface.
@@ -230,8 +249,9 @@ Commits are local to this repository. Nothing is pushed.
 | Java core | `gradlew :core:test` | fixtures, nested, array, enum, `final` skipped, bad patch, origin and slow-client tests pass |
 | Both halves | `gradlew :core:runHarness`, then the browser app against it | connect, patch, telemetry work |
 | Browser | built-in browser against the mock | robot moves; patch acknowledged and behaviour changes; bad value rejected; stop and restart the mock to see disconnect and reconnect; screenshots at laptop and tablet widths |
-| Planner, automated | `npm test` | a project with obstacles, piecewise heading and waits survives open, edit and save with that data unchanged; playback duration and Java export match the golden files |
-| Planner, by hand | built-in browser | add a path, drag its end point and a control point, change the heading type, undo and redo, play and scrub, save a `.pp`, reopen it, export Java |
+| Pursuit port (changed) | `npm test` | the port matches the runs recorded from the Java classes: same status and step count, poses and powers within 0.000001 |
+| Planner, automated (changed) | `npm test` | field and robot frames convert both ways; a file keeps unknown keys through open, edit and save; exported Java matches a golden file |
+| Planner, by hand (changed) | built-in browser | add and drag waypoints, set a heading, change a tuning value, undo and redo, play and scrub, save, reopen, export Java |
 | Prose | `node scripts/check-prose.mjs` over files written for this project | no invisible characters; `humanizer` pass recorded |
 | Dependency | publish to a local Maven directory; in a scratch clone of FtcRobotController add the repository, the dependency and the sample OpMode; `gradlew assembleDebug` | build passes; APK has the classes and `assets/kodi` |
 

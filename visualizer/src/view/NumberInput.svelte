@@ -2,18 +2,33 @@
   /** A labeled number that applies on Enter or when focus leaves. */
   interface Props {
     label: string;
-    value: number;
-    onchange: (value: number) => void;
+    /** null shows an empty box, where `optional` allows one. */
+    value: number | null;
+    onchange: (value: number | null) => void;
     min?: number;
     max?: number;
-    disabled?: boolean;
+    optional?: boolean;
+    placeholder?: string;
   }
-  let { label, value, onchange, min = -Infinity, max = Infinity, disabled = false }: Props = $props();
+  let {
+    label,
+    value,
+    onchange,
+    min = -Infinity,
+    max = Infinity,
+    optional = false,
+    placeholder = "",
+  }: Props = $props();
 
-  const shown = $derived(String(Math.round(value * 1000) / 1000));
+  const shown = $derived(value === null ? "" : String(Math.round(value * 1000) / 1000));
 
   function commit(input: HTMLInputElement) {
     const text = input.value.trim();
+    if (text === shown) return;
+    if (text === "" && optional) {
+      onchange(null);
+      return;
+    }
     const number = Number(text);
     if (text === "" || !Number.isFinite(number)) {
       input.value = shown;
@@ -31,7 +46,7 @@
     class="numeric"
     inputmode="decimal"
     value={shown}
-    {disabled}
+    {placeholder}
     onchange={(e) => commit(e.currentTarget)}
     onkeydown={(e) => {
       if (e.key === "Enter") commit(e.currentTarget);

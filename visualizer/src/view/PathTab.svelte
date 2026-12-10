@@ -1,211 +1,147 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp, Plus, Trash2 } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
   import { FIELD_SIZE } from "../core/config/defaults";
-  import {
-    removePath,
-    updatePathById,
-    updatePoint,
-    updateSegment,
-    updateStartPoint,
-  } from "../core/model/commands";
-  import type { AtomicPath, Heading, PathListItem, RobotConfig } from "../core/types";
-  import { segmentHeadingAt } from "../core/utils/headingInterpolation";
-  import { atomicSegments, flattenToAtomicSegments } from "../core/utils/pathTraversal";
+  import { missing, type DriveModel, type PursuitParams } from "../pursuit/params";
   import { useApp } from "./app.svelte";
   import NumberInput from "./NumberInput.svelte";
 
   const app = useApp();
-  const { project, editor } = app;
+  const { project } = app;
 
-  const start = $derived(project.doc.startPoint);
-  const segment = $derived(editor.selectedLine);
-  const robot = $derived(app.robotSettings);
+  const start = $derived(project.doc.start);
+  const waypoints = $derived(project.doc.waypoints);
+  const selected = $derived(app.selected === null ? null : waypoints[app.selected]);
+  const pursuit = $derived(project.doc.pursuit);
+  const drive = $derived(project.doc.drive);
   const onField = { min: 0, max: FIELD_SIZE };
-  const onlyPath = $derived(atomicSegments(project.doc.lines).length <= 1);
 
-  const numbers = $derived(
-    new Map(atomicSegments(project.doc.lines).map((line, index) => [line.id, index + 1])),
-  );
-
-  function rename(name: string) {
-    const id = editor.primarySelectedId;
-    if (id) project.apply(updatePathById(id, (path) => ({ ...path, name })));
-  }
-
-  /** New heading values continue from how the path turns now. */
-  function setHeadingType(type: string) {
-    if (!segment) return;
-    const all = flattenToAtomicSegments(start, project.doc.lines);
-    const index = all.findIndex((s) => s.line.id === segment.id);
-    const from = Math.round(segmentHeadingAt(all, index, 0));
-    const to = Math.round(segmentHeadingAt(all, index, 1));
-    const heading: Heading =
-      type === "linear"
-        ? { type: "linear", startDeg: from, endDeg: to }
-        : type === "constant"
-          ? { type: "constant", degrees: to }
-          : { type: "tangential", reverse: false };
-    setHeading(heading);
-  }
-
-  function setHeading(heading: Heading) {
-    if (segment) {
-      project.apply(updateSegment(segment.id, (line: AtomicPath) => ({ ...line, heading })));
+  /** How the simulated run ended, in words. */
+  const result = $derived.by(() => {
+    const { status, samples } = app.run;
+    const seconds = app.playback.duration.toFixed(1);
+    const chasing = (samples.at(-1)?.index ?? 0) + 1;
+    if (status === "NOT_TUNED") {
+      return { ok: false, text: `Not tuned. Set ${missing(pursuit)} above 0.` };
     }
-  }
+    if (status === "TIMED_OUT") {
+      return { ok: false, text: `Times out on waypoint ${chasing} after ${seconds} s.` };
+    }
+    if (status === "RUNNING") {
+      return { ok: false, text: `Still chasing waypoint ${chasing} after ${seconds} s.` };
+    }
+    if (waypoints.length === 0) return { ok: false, text: "Add a waypoint to simulate a run." };
+    return { ok: true, text: `Finishes in ${seconds} s.` };
+  });
 
-  function movePoint(index: number, patch: { x?: number; y?: number }) {
-    if (segment) project.apply(updatePoint({ kind: "path", lineId: segment.id, index }, patch));
-  }
+  const tuning: [string, [keyof PursuitParams, string][]][] = [
+    ["Lookahead", [["targetR", "targetR (mm)"], ["targetT", "targetT"]]],
+    ["Strafe", [["hV", "hV (power)"], ["hA", "hA (per s)"], ["hBr", "hBr (mm)"]]],
+    ["Forward", [["vV", "vV (power)"], ["vA", "vA (per s)"], ["vBr", "vBr (mm)"]]],
+    ["Turn", [["rV", "rV (power)"], ["rA", "rA (per s)"], ["rBr", "rBr (°)"]]],
+    ["Done when", [["toleranceXY", "toleranceXY (mm)"], ["toleranceR", "toleranceR (°)"], ["timeoutSec", "timeoutSec"]]],
+    ["Predicted stop", [["glideDecelFwd", "Forward decel"], ["glideDecelStrafe", "Strafe decel"]]],
+    ["Velocity filter (robot only)", [["kalmanQ", "kalmanQ"], ["kalmanR", "kalmanR"]]],
+  ];
 
-  function removeCurvePoint(index: number) {
-    if (!segment) return;
-    editor.selectPoint(segment.id, index);
-    editor.deleteSelectedPoint();
-  }
-
-  function remove(id: string) {
-    const order = editor.displayOrderIds;
-    const at = order.indexOf(id);
-    project.apply(removePath(id));
-    const rest = editor.displayOrderIds;
-    const next = rest[Math.min(at, rest.length - 1)];
-    editor.select(next ? [next] : []);
-  }
-
-  function setRobot(key: keyof RobotConfig, value: number) {
-    project.apply((doc) => ({ ...doc, robot: { ...doc.robot, [key]: value } }));
-  }
-
-  const robotFields: [keyof RobotConfig, string, number][] = [
-    ["forwardVelocity", "Forward speed (in/s)", 1],
-    ["strafeVelocity", "Strafe speed (in/s)", 1],
-    ["maxAcceleration", "Acceleration (in/s²)", 1],
-    ["maxDeceleration", "Deceleration (in/s²)", 1],
-    ["rLength", "Robot length (in)", 4],
-    ["rWidth", "Robot width (in)", 4],
+  const machine: [keyof DriveModel, string, number][] = [
+    ["speed", "Full speed (mm/s)", 1],
+    ["turnSpeed", "Full turn (°/s)", 1],
+    ["length", "Length (in)", 4],
+    ["width", "Width (in)", 4],
   ];
 </script>
 
-{#snippet rows(items: PathListItem[], depth: number)}
-  {#each items as item, index (item.id)}
-    <li>
-      <div class="row" class:selected={editor.selectedPathIds.includes(item.id)} style:padding-left="{depth * 1.1}rem">
-        <button class="choose" aria-pressed={editor.selectedPathIds.includes(item.id)} onclick={() => editor.selectFromList(item.id)}>
-          <span class="number">{numbers.get(item.id) ?? ""}</span>
-          <span class="label">{item.name}</span>
-          {#if item.kind === "atomic"}
-            <span class="end">{item.x}, {item.y}</span>
-          {/if}
-        </button>
-        <button class="btn icon quiet" aria-label="Move {item.name} up" disabled={index === 0} onclick={() => editor.reorderPath(item.id, items[index - 1].id, "before")}>
-          <ArrowUp size={15} aria-hidden="true" />
-        </button>
-        <button class="btn icon quiet" aria-label="Move {item.name} down" disabled={index === items.length - 1} onclick={() => editor.reorderPath(item.id, items[index + 1].id, "after")}>
-          <ArrowDown size={15} aria-hidden="true" />
-        </button>
-        <button class="btn icon quiet" aria-label="Delete {item.name}" disabled={onlyPath && item.kind === "atomic"} onclick={() => remove(item.id)}>
-          <Trash2 size={15} aria-hidden="true" />
-        </button>
-      </div>
-      {#if item.kind === "compound"}
-        <ul>{@render rows(item.children, depth + 1)}</ul>
-      {/if}
-    </li>
-  {/each}
-{/snippet}
+<section>
+  <p class="result" class:bad={!result.ok} role="status">
+    {#if result.ok}
+      <CircleCheck size={17} aria-hidden="true" />
+    {:else}
+      <CircleAlert size={17} aria-hidden="true" />
+    {/if}
+    {result.text}
+  </p>
+</section>
 
 <section>
-  <h2>Start</h2>
+  <h2>Start on the field</h2>
   <div class="grid three">
-    <NumberInput label="X" value={start.x} {...onField} onchange={(x) => project.apply(updateStartPoint({ x }))} />
-    <NumberInput label="Y" value={start.y} {...onField} onchange={(y) => project.apply(updateStartPoint({ y }))} />
-    <NumberInput label="Heading (°)" value={start.headingDeg} onchange={(headingDeg) => project.apply(updateStartPoint({ headingDeg }))} />
+    <NumberInput label="X (in)" value={start.x} {...onField} onchange={(x) => app.setStart({ x: x ?? 0 })} />
+    <NumberInput label="Y (in)" value={start.y} {...onField} onchange={(y) => app.setStart({ y: y ?? 0 })} />
+    <NumberInput label="Facing (°)" value={start.heading} onchange={(heading) => app.setStart({ heading: heading ?? 0 })} />
   </div>
 </section>
 
 <section>
   <header>
-    <h2>Paths</h2>
-    <button class="btn" onclick={() => editor.addPath()}>
-      <Plus size={15} aria-hidden="true" /> Add path
+    <h2>Waypoints</h2>
+    <button class="btn" onclick={() => app.addWaypoint()}>
+      <Plus size={15} aria-hidden="true" /> Add waypoint
     </button>
   </header>
-  {#if editor.pathListItems.length > 0}
-    <ul class="list">{@render rows(editor.pathListItems, 0)}</ul>
+  {#if waypoints.length > 0}
+    <ol class="list">
+      {#each waypoints as waypoint, index (index)}
+        <li class="row" class:selected={app.selected === index}>
+          <button class="choose" aria-pressed={app.selected === index} onclick={() => app.select(index)}>
+            <span class="number">{index + 1}</span>
+            <span class="call">{waypoint.x}, {waypoint.y}</span>
+            <span class="heading">{waypoint.heading === null ? "keeps heading" : `${waypoint.heading}°`}</span>
+          </button>
+          <button class="btn icon quiet" aria-label="Move waypoint {index + 1} up" disabled={index === 0} onclick={() => app.reorder(index, -1)}>
+            <ArrowUp size={15} aria-hidden="true" />
+          </button>
+          <button class="btn icon quiet" aria-label="Move waypoint {index + 1} down" disabled={index === waypoints.length - 1} onclick={() => app.reorder(index, 1)}>
+            <ArrowDown size={15} aria-hidden="true" />
+          </button>
+          <button class="btn icon quiet" aria-label="Delete waypoint {index + 1}" onclick={() => app.removeWaypoint(index)}>
+            <Trash2 size={15} aria-hidden="true" />
+          </button>
+        </li>
+      {/each}
+    </ol>
   {:else}
-    <p class="hint">No paths yet. Add one, or double-click the field.</p>
+    <p class="hint">No waypoints yet. Add one, or double-click the field.</p>
   {/if}
 </section>
 
-{#if segment}
+{#if selected && app.selected !== null}
+  {@const index = app.selected}
   <section>
-    <h2>Path {numbers.get(segment.id)}</h2>
-    <label class="text">
-      <span>Name</span>
-      <input value={segment.name ?? ""} placeholder="Path {numbers.get(segment.id)}" onchange={(e) => rename(e.currentTarget.value)} />
-    </label>
-
+    <h2>Waypoint {index + 1}</h2>
     <div class="grid three">
-      <NumberInput label="End X" value={segment.endPoint.x} {...onField} disabled={segment.locked} onchange={(x) => movePoint(0, { x })} />
-      <NumberInput label="End Y" value={segment.endPoint.y} {...onField} disabled={segment.locked} onchange={(y) => movePoint(0, { y })} />
+      <NumberInput label="Right (mm)" value={selected.x} onchange={(x) => project.apply(app.editWaypoint(index, { x: x ?? 0 }))} />
+      <NumberInput label="Forward (mm)" value={selected.y} onchange={(y) => project.apply(app.editWaypoint(index, { y: y ?? 0 }))} />
+      <NumberInput label="Heading (°)" value={selected.heading} optional placeholder="keep" onchange={(heading) => project.apply(app.editWaypoint(index, { heading }))} />
     </div>
-
-    <h3>{segment.throughPoints?.length ? "Points the curve passes through" : "Control points"}</h3>
-    {#each segment.throughPoints?.length ? segment.throughPoints : segment.controlPoints as point, i (i)}
-      <div class="grid three">
-        <NumberInput label="X {i + 1}" value={point.x} {...onField} disabled={segment.locked || point.locked} onchange={(x) => movePoint(i + 1, { x })} />
-        <NumberInput label="Y {i + 1}" value={point.y} {...onField} disabled={segment.locked || point.locked} onchange={(y) => movePoint(i + 1, { y })} />
-        <button class="btn icon quiet bottom" aria-label="Remove point {i + 1}" disabled={segment.locked || point.locked} onclick={() => removeCurvePoint(i + 1)}>
-          <Trash2 size={15} aria-hidden="true" />
-        </button>
-      </div>
-    {/each}
-    {#if !segment.throughPoints?.length}
-      <button class="btn start-aligned" disabled={segment.locked} onclick={() => editor.addControlPoint()}>
-        <Plus size={15} aria-hidden="true" /> Control point
-      </button>
-    {/if}
-
-    <h3>Heading</h3>
-    {#if segment.heading.type === "piecewise"}
-      <p class="hint">This path has a piecewise heading. It is kept as it is and exported, but cannot be edited here.</p>
-    {:else}
-      <label class="text">
-        <span>Follows</span>
-        <select value={segment.heading.type} onchange={(e) => setHeadingType(e.currentTarget.value)}>
-          <option value="tangential">The direction of travel</option>
-          <option value="constant">One angle</option>
-          <option value="linear">A turn from one angle to another</option>
-        </select>
-      </label>
-      {#if segment.heading.type === "tangential"}
-        <label class="check">
-          <input type="checkbox" checked={segment.heading.reverse} onchange={(e) => setHeading({ type: "tangential", reverse: e.currentTarget.checked })} />
-          Drive backwards
-        </label>
-      {:else if segment.heading.type === "constant"}
-        <div class="grid three">
-          <NumberInput label="Angle (°)" value={segment.heading.degrees} onchange={(degrees) => setHeading({ type: "constant", degrees })} />
-        </div>
-      {:else}
-        {@const turn = segment.heading}
-        <div class="grid three">
-          <NumberInput label="Start (°)" value={turn.startDeg} onchange={(startDeg) => setHeading({ ...turn, startDeg })} />
-          <NumberInput label="End (°)" value={turn.endDeg} onchange={(endDeg) => setHeading({ ...turn, endDeg })} />
-        </div>
-      {/if}
-    {/if}
+    <p class="hint">
+      Measured from the start, as you pass them to <code>goTo</code>. A heading, or being
+      last, makes the robot settle within the tolerances before it goes on.
+    </p>
   </section>
 {/if}
 
 <section>
   <details>
-    <summary><h2>Robot</h2></summary>
-    <p class="hint">Used to time playback and draw the robot. Saved with the file.</p>
+    <summary><h2>Pursuit values</h2></summary>
+    <p class="hint">The names in your KodiConfig. Saved with the file.</p>
+    {#each tuning as [title, fields] (title)}
+      <h3>{title}</h3>
+      <div class="grid" class:three={fields.length === 3} class:two={fields.length === 2}>
+        {#each fields as [name, label] (name)}
+          <NumberInput {label} value={pursuit[name]} min={0} onchange={(value) => app.setPursuit(name, value ?? 0)} />
+        {/each}
+      </div>
+    {/each}
+  </details>
+</section>
+
+<section>
+  <details>
+    <summary><h2>Simulated robot</h2></summary>
+    <p class="hint">What full power does. It has no inertia, so a real robot lags a little.</p>
     <div class="grid two">
-      {#each robotFields as [key, label, min] (key)}
-        <NumberInput {label} value={robot[key] ?? 0} {min} onchange={(value) => setRobot(key, value)} />
+      {#each machine as [name, label, min] (name)}
+        <NumberInput {label} value={drive[name]} {min} onchange={(value) => app.setDrive(name, value ?? min)} />
       {/each}
     </div>
   </details>
@@ -225,6 +161,18 @@
     justify-content: space-between;
   }
 
+  .result {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .result.bad {
+    color: var(--bad);
+  }
+
   .grid {
     display: grid;
     gap: 0.45rem;
@@ -237,34 +185,10 @@
 
   .two {
     grid-template-columns: 1fr 1fr;
+  }
+
+  details > :global(* + *) {
     margin-top: 0.5rem;
-  }
-
-  .text {
-    display: grid;
-    gap: 0.15rem;
-    font-size: 0.8rem;
-    color: var(--ink-soft);
-  }
-
-  .text :is(input, select) {
-    font-size: 0.93rem;
-    color: var(--ink);
-  }
-
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-height: var(--control);
-  }
-
-  .bottom {
-    justify-self: start;
-  }
-
-  .start-aligned {
-    justify-self: start;
   }
 
   .row {
@@ -303,23 +227,23 @@
     text-align: right;
   }
 
-  .label {
+  .call {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  .row.selected .label {
+  .row.selected .call {
     font-weight: 700;
   }
 
-  .end {
+  .heading {
     font-size: 0.87rem;
     font-stretch: 85%;
     font-variant-numeric: tabular-nums;
     color: var(--ink-soft);
+    white-space: nowrap;
   }
 
   summary {

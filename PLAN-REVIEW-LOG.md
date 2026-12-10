@@ -128,3 +128,28 @@ Fresh Codex session, same settings. Result: REVISE, 193 s. It reported the round
 | KV-7 | low | An explicit `wss://host:443` was rewritten to port 80 | Accepted, fixed with a test |
 
 The inspection budget for the first build ends here. These two fixes were not inspected on their own; the inspection of the pursuit change below covers the same files.
+
+## Change request, 2026-12-10: follow KodiPursuit, BIOBUZZ only
+
+The user asked for the app to work only on BIOBUZZ and to move the robot with their pure pursuit logic. Asked, they chose a waypoint-only planner and the tuning values from their tests. PLAN.md updated; the replaced passages are marked "(changed)". New budget for this change: one plan review round and one inspection, with fixes.
+
+### Plan review of the change, round 1
+
+Result: REVISE, plan SHA256 `efd2d432e27cf291ed7f082b21b0f57f9387b895fdc7fb1434a4d2672b23cdf0`, 163 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| KODI-001 | high | The two heading conventions and their conversion are not stated | Accepted as a gap in the text. The formulas were right: the follower's frame is the robot's start frame. The plan now says so, with the two worked cases |
+| KODI-002 | medium | The follower's tests do not use `mecanumMix`, so "the tests' model with the mix" is undefined | Accepted. The plan now says the real drive's mix, gives the integration formulas, and notes the recorded runs use the same model |
+
+### Plan review of the change, round 2
+
+Result: REVISE, plan SHA256 `30e86034357c92aa3c6e79c8357ab4230ed065d48b1c2410aef1ad65f00ce739`. The round 1 findings were reported as addressed.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| KODI-003 | medium | `kalmanQ` and `kalmanR` could not be edited or exported | Accepted. Added to the model, the panel, the file and the export |
+
+### Plan review of the change, round 3
+
+Result: **APPROVED**, no findings, plan SHA256 `12e3934e308a6614daf5ba0eefaaa14a1602bedf989ba3d946bb42a6199b79d5`.

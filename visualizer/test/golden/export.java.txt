@@ -1,0 +1,19 @@
+// Pursuit values
+KodiConfig.setPursuitConstants(
+        0.7, 1, 300,   // hV, hA, hBr
+        0.7, 1, 300,   // vV, vA, vBr
+        0.3, 0.5, 30);   // rV, rA, rBr
+KodiConfig.setTolerance(30, 3, 350, 1.5);   // toleranceXY, toleranceR, targetR, targetT
+KodiConfig.timeoutSec = 10;
+KodiConfig.kalmanQ = 0.1;
+KodiConfig.kalmanR = 1;
+KodiConfig.glideDecelFwd = 2000;
+KodiConfig.glideDecelStrafe = 3000;
+
+// Where the robot starts on the field, for KodiVisualizer: inches and degrees.
+KodiVisualizer.startAt(56, 8, 90);
+
+// Millimeters and degrees from the start pose.
+follower.goTo(600, 600, 90)
+        .goTo(0.123, 1200)
+        .execute();

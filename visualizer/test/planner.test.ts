@@ -1,75 +1,103 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { serializeProject } from "../src/core/io";
-import { addSegment, updatePoint } from "../src/core/model/commands";
-import { EditorState } from "../src/core/state/editor.svelte";
-import { ProjectStore } from "../src/core/state/project.svelte";
-import type { Path } from "../src/core/types";
-import { createSegment } from "../src/core/utils/normalize";
-import { atomicSegments } from "../src/core/utils/pathTraversal";
-import { fixtures, loadProject } from "./support/fixtures";
+import { exportJava } from "../src/planner/export";
+import {
+  createDefaultPath,
+  fileName,
+  fromField,
+  parsePath,
+  serializePath,
+  toField,
+  type PathDoc,
+} from "../src/planner/model";
 
-const features = fixtures.find((fixture) => fixture.name === "features-1.5")!;
+interface Frame {
+  start: [number, number, number];
+  local: [number, number, number];
+  field: [number, number, number];
+}
 
-const piecewise = (lines: Path[]) =>
-  atomicSegments(lines).filter((line) => line.heading.type === "piecewise");
+const frames: Frame[] = JSON.parse(
+  readFileSync(join(import.meta.dirname, "../../protocol/fixtures/frames.json"), "utf8"),
+);
 
-describe("a project that uses features this version does not edit", () => {
-  const original = loadProject(features.text);
-
-  it("has obstacles, a piecewise heading, a group and a wait", () => {
-    expect(original.shapes.length).toBeGreaterThan(0);
-    expect(piecewise(original.lines)).toHaveLength(1);
-    expect(original.lines.some((line) => line.kind === "compound")).toBe(true);
-    expect(original.sequence.some((item) => item.kind === "wait")).toBe(true);
-  });
-
-  it("keeps their data through an edit, a save and a reopen", () => {
-    const project = new ProjectStore(original);
-    const first = atomicSegments(original.lines)[0];
-    project.apply(updatePoint({ kind: "path", lineId: first.id, index: 0 }, { x: 33 }));
-    project.apply(addSegment(createSegment(10, 12)));
-
-    const saved = loadProject(serializeProject(project.doc));
-
-    expect(atomicSegments(saved.lines)[0].endPoint.x).toBe(33);
-    expect(atomicSegments(saved.lines)).toHaveLength(atomicSegments(original.lines).length + 1);
-    expect(saved.shapes).toEqual(original.shapes);
-    expect(piecewise(saved.lines)[0].heading).toEqual(piecewise(original.lines)[0].heading);
-    expect(saved.sequence.filter((item) => item.kind === "wait")).toEqual(
-      original.sequence.filter((item) => item.kind === "wait"),
-    );
-    expect(saved.fieldPoints).toEqual(original.fieldPoints);
-    expect(saved.activePaths).toEqual(original.activePaths);
+describe("field and start frames", () => {
+  it.each(frames)("start $start, local $local", ({ start, local, field }) => {
+    const from = { x: start[0], y: start[1], heading: start[2] };
+    const there = toField(from, local[0], local[1]);
+    expect(there.x).toBeCloseTo(field[0], 9);
+    expect(there.y).toBeCloseTo(field[1], 9);
+    const back = fromField(from, there);
+    expect(back.x).toBeCloseTo(local[0], 9);
+    expect(back.y).toBeCloseTo(local[1], 9);
   });
 });
 
-describe("a file from before format 2.0", () => {
-  const old = fixtures.find((fixture) => fixture.name === "settings-1.5")!;
-  const settings = JSON.parse(old.text).settings;
+const load = (text: string): PathDoc => {
+  const result = parsePath(text);
+  if (!result.ok) throw new Error(result.error);
+  return result.doc;
+};
 
-  it("keeps its old settings block through any number of saves", () => {
-    const first = serializeProject(loadProject(old.text));
-    const second = serializeProject(loadProject(first));
-    expect(JSON.parse(first).legacySettings).toEqual(settings);
-    expect(JSON.parse(second).legacySettings).toEqual(settings);
-    // The robot figures still come from the robot block once there is one.
-    expect(loadProject(second).robot).toEqual(loadProject(old.text).robot);
+describe("path files", () => {
+  it("round-trips, keeping keys it does not know", () => {
+    const text = JSON.stringify({
+      format: "kodi-path",
+      version: 1,
+      note: "team note",
+      start: { x: 10, y: 20, heading: 0, label: "left" },
+      waypoints: [{ x: 1, y: 2, heading: null, action: "intake" }, { x: 3, y: 4 }],
+      pursuit: { targetR: 200, custom: 5 },
+      drive: {},
+    });
+    const once = load(text);
+    const twice = load(serializePath(once));
+    expect(twice).toEqual(once);
+    expect(twice).toMatchObject({
+      note: "team note",
+      start: { label: "left" },
+      waypoints: [{ action: "intake" }, { heading: null }],
+      pursuit: { targetR: 200, custom: 5, hV: 0.7 },
+      drive: { speed: 1200 },
+    });
+  });
+
+  it("refuses what it cannot read", () => {
+    for (const text of [
+      "{",
+      '{"startPoint":{},"lines":[]}',
+      '{"format":"kodi-path","waypoints":[]}',
+      '{"format":"kodi-path","start":{"x":0,"y":0,"heading":0},"waypoints":[{"x":1}]}',
+    ]) {
+      expect(parsePath(text).ok).toBe(false);
+    }
+  });
+
+  it("puts the extension on once", () => {
+    expect(fileName("auto")).toBe("auto.kodi.json");
+    expect(fileName("auto.kodi.json")).toBe("auto.kodi.json");
+    expect(fileName("auto.json")).toBe("auto.kodi.json");
   });
 });
 
-describe("editing paths", () => {
-  it("adds a path, adds and removes a control point, and undoes it all", () => {
-    const start = loadProject(features.text);
-    const project = new ProjectStore(start);
-    const editor = new EditorState(project);
+describe("export", () => {
+  const doc: PathDoc = {
+    ...createDefaultPath(),
+    start: { x: 56, y: 8, heading: 90 },
+    waypoints: [
+      { x: 600, y: 600, heading: 90 },
+      { x: 0.12345, y: 1200, heading: null },
+    ],
+  };
 
-    editor.addPathAt({ x: 20, y: 30 });
-    editor.addControlPoint({ x: 25, y: 35 });
-    expect(editor.selectedLine?.controlPoints).toEqual([{ x: 25, y: 35 }]);
-    editor.deleteSelectedPoint();
-    expect(editor.selectedLine?.controlPoints).toEqual([]);
+  it("writes the calls KodiPursuit has", async () => {
+    await expect(exportJava(doc, true)).toMatchFileSnapshot("golden/export.java.txt");
+  });
 
-    while (project.canUndo) project.undo();
-    expect(project.doc).toBe(start);
+  it("can leave the tuning values out", () => {
+    const code = exportJava(doc, false);
+    expect(code).not.toContain("KodiConfig");
+    expect(code).toContain("follower.goTo(600, 600, 90)\n        .goTo(0.123, 1200)\n        .execute();");
   });
 });

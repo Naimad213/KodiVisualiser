@@ -46,7 +46,7 @@
     <button class="btn icon" onclick={() => app.project.redo()} disabled={!app.project.canRedo} aria-label="Redo" title="Redo (Ctrl+Y)">
       <Redo2 size={16} aria-hidden="true" />
     </button>
-    <input bind:this={picker} type="file" accept=".pp,.json" onchange={chosen} hidden />
+    <input bind:this={picker} type="file" accept=".json" onchange={chosen} hidden />
   </div>
 
   <ConnectionBlock />

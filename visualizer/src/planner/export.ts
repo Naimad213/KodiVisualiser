@@ -1,0 +1,50 @@
+/** Java for the KodiPursuit follower. */
+import type { PathDoc } from "./model";
+
+/** At most three decimals, with no trailing zeros. */
+const number = (value: number) => String(Math.round(value * 1000) / 1000);
+
+export function exportJava(doc: PathDoc, withTuning: boolean): string {
+  const lines: string[] = [];
+  const p = doc.pursuit;
+
+  if (withTuning) {
+    const row = (a: number, b: number, c: number) => [a, b, c].map(number).join(", ");
+    lines.push(
+      "// Pursuit values",
+      "KodiConfig.setPursuitConstants(",
+      `        ${row(p.hV, p.hA, p.hBr)},   // hV, hA, hBr`,
+      `        ${row(p.vV, p.vA, p.vBr)},   // vV, vA, vBr`,
+      `        ${row(p.rV, p.rA, p.rBr)});   // rV, rA, rBr`,
+      `KodiConfig.setTolerance(${[p.toleranceXY, p.toleranceR, p.targetR, p.targetT].map(number).join(", ")});` +
+        "   // toleranceXY, toleranceR, targetR, targetT",
+      `KodiConfig.timeoutSec = ${number(p.timeoutSec)};`,
+      `KodiConfig.kalmanQ = ${number(p.kalmanQ)};`,
+      `KodiConfig.kalmanR = ${number(p.kalmanR)};`,
+      `KodiConfig.glideDecelFwd = ${number(p.glideDecelFwd)};`,
+      `KodiConfig.glideDecelStrafe = ${number(p.glideDecelStrafe)};`,
+      "",
+    );
+  }
+
+  const { x, y, heading } = doc.start;
+  lines.push(
+    "// Where the robot starts on the field, for KodiVisualizer: inches and degrees.",
+    `KodiVisualizer.startAt(${[x, y, heading].map(number).join(", ")});`,
+    "",
+  );
+
+  if (doc.waypoints.length === 0) {
+    lines.push("// No waypoints yet.");
+  } else {
+    lines.push("// Millimeters and degrees from the start pose.");
+    const calls = doc.waypoints.map((w) =>
+      w.heading === null
+        ? `.goTo(${number(w.x)}, ${number(w.y)})`
+        : `.goTo(${number(w.x)}, ${number(w.y)}, ${number(w.heading)})`,
+    );
+    lines.push(`follower${calls[0]}`, ...calls.slice(1).map((call) => `        ${call}`));
+    lines.push("        .execute();");
+  }
+  return `${lines.join("\n")}\n`;
+}
