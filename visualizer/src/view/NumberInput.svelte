@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A labelled number that applies on Enter or when focus leaves. */
+  /** A labeled number that applies on Enter or when focus leaves. */
   interface Props {
     label: string;
     value: number;

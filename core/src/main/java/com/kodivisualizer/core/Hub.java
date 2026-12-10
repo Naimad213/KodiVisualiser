@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Protocol behaviour, independent of sockets: who has said hello, what they are
+ * Protocol behavior, independent of sockets: who has said hello, what they are
  * told, and how a patch is applied. One lock orders the config walk, the
  * revision, writes and everything queued for clients.
  */
@@ -193,7 +193,7 @@ final class Hub {
                 leaf.write(previous);
                 Fence.patched++;
             }
-            throw new Rejected(ErrorCode.APPLY_FAILED, "Replaced while writing. Try again.");
+            throw new Rejected(ErrorCode.APPLY_FAILED, "Robot code replaced this object during the edit. Try again.");
         }
         return current.wire();
     }

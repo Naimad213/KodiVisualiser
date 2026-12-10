@@ -27,6 +27,18 @@ Changes made to them:
 - Imports in the tests point at the new folder.
 
 ------------------------------------------------------------------------
+Software and fonts inside the built web app
+
+- Archivo, by The Archivo Project Authors, SIL Open Font License 1.1
+- Svelte, by the Svelte contributors, MIT License
+- Lucide icons, by Lucide Icons and Contributors, ISC License
+
+Their license texts are in visualizer/public/licenses and travel with the app.
+
+The library depends on nanohttpd-websocket 2.3.1 (BSD 3-Clause License), which
+Gradle downloads. It is not copied into this project.
+
+------------------------------------------------------------------------
 FTC Dashboard
 
 The way the Android module hooks into the FTC SDK (app startup, the web

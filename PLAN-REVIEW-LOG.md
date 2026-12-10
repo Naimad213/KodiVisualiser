@@ -64,3 +64,9 @@ Limits the reviewer reported: no tests run (no code yet); Control Hub lifecycle 
 Builder: Claude, in the host session.
 
 Deviation, found during the build: the approved plan made Gson a normal dependency. `RobotCore` 12.0.0 already bundles `gson-2.8.0.jar` and NanoHTTPD's classes (checked inside the AAR), so Gson is now `compileOnly`. PLAN.md updated.
+
+## Prose pass, 2026-12-10
+
+`humanizer` rules applied to README.md, docs/install.md, DESIGN.md, PRODUCT.md, NOTICE, interface text, error messages and code comments. Changes: an en dash used as an empty-value placeholder, British spellings, one vague error message, one heading, and a NOTICE section for the bundled font, icons and framework.
+
+Invisible characters: `node scripts/check-prose.mjs` and the `watermarks-remover` inspector (deterministic layer only; no rewrite step, nothing from `stealer/`) over 107 files, no findings. The plugin's write hook stayed in `check` mode. It flagged `scripts/check-prose.mjs` once, when that script first held the characters literally; it was rewritten to use code points.

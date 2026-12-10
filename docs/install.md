@@ -1,0 +1,133 @@
+# Install KodiVisualizer
+
+You need a FtcRobotController project on FTC SDK 12.0.0, with Android Studio. The
+library was checked against Pedro Pathing 3.0.2, but it does not depend on it.
+
+## 1. Add the dependency
+
+Open `build.dependencies.gradle` in the root of your FtcRobotController and add one
+repository and one dependency:
+
+```gradle
+repositories {
+    maven { url 'https://naimad213.github.io/KodiVisualizer/maven' }
+}
+dependencies {
+    implementation 'io.github.naimad213:kodivisualizer:0.1.0'
+}
+```
+
+Sync Gradle while your computer is on the internet, not on the robot's Wi-Fi.
+
+### Until the project is published
+
+Build the library into a folder on your computer:
+
+```sh
+cd KodiVisualizer
+npm --prefix visualizer ci
+npm --prefix visualizer run build
+./gradlew publishAllPublicationsToKodiRepository
+```
+
+Then use that folder as the repository, with forward slashes also on Windows:
+
+```gradle
+maven { url 'C:/path/to/KodiVisualizer/build/maven' }
+```
+
+## 2. Mark values to edit
+
+Put `@Config` on a class. Its `public static` fields that are not `final` appear in
+the app's Config tab.
+
+```java
+import com.kodivisualizer.Config;
+
+@Config
+public class DriveTuning {
+    public static double kP = 0.1;
+    public static boolean fieldCentric = true;
+    public static int[] liftPositions = {0, 400, 900};
+}
+```
+
+Supported: `boolean`, `byte`, `short`, `int`, `long`, `float`, `double`, their boxed
+types, `String`, enums, arrays of these, and your own objects with public fields, up
+to four levels deep. `char` and library collections such as lists are skipped, and
+the robot log says why.
+
+Your code reads the value the next time it uses the field. Java only guarantees that
+for a plain field if your loop calls `KodiVisualizer.update()`, or if the field is
+`volatile`.
+
+Change values inside your config objects rather than replacing the objects while an
+OpMode runs. An edit that lands on a replaced object is reported as failed.
+
+## 3. Send the robot's position
+
+```java
+follower.update();
+Pose pose = follower.pose();
+KodiVisualizer.pose(pose.x(), pose.y(), pose.heading());
+KodiVisualizer.put("status", status);
+KodiVisualizer.update();
+```
+
+Coordinates are Pedro Pathing's: inches from the bottom left corner, heading in
+radians, counterclockwise from +x. To draw the path your code is following:
+
+```java
+KodiVisualizer.path("auto", new double[][] {{56, 8}, {56, 36}, {80, 60}});
+```
+
+## 4. Open the app
+
+Deploy, connect your laptop to the robot's Wi-Fi and open
+`http://192.168.43.1:8080/kodi`. The app connects to the robot by itself. With a
+Control Hub on another address, use that address in place of `192.168.43.1`.
+
+## Turning it off
+
+`KodiVisualizer.setEnabled(false)` stops the server and the web page. The robot
+controller app remembers this until you call `setEnabled(true)`. Turn it off or
+remove the dependency for matches, and read the current Competition Manual.
+
+## If something does not work
+
+| What you see | What to check |
+|---|---|
+| The page does not load | The robot controller app was restarted after deploying, and you are on its Wi-Fi |
+| "Reconnecting" at the top | The address in the box is the robot's, and nothing else uses port 8030 |
+| No values in Config | The class has `@Config`, and its fields are `public static` and not `final` |
+| Pose does not move | Your loop calls `pose` and then `update` |
+
+The robot log has lines starting with `KodiVisualizer` for anything it could not do.
+
+## Not yet verified
+
+These need hardware or a published repository, and have not been run.
+
+On a Control Hub:
+
+- [ ] The app starts with the dependency added, and the log has no KodiVisualizer errors
+- [ ] `http://192.168.43.1:8080/kodi` loads the app
+- [ ] Classes with `@Config` appear in the Config tab
+- [ ] An edit changes how a running OpMode behaves
+- [ ] The robot's pose follows the real robot
+- [ ] `setEnabled(false)` stops the page and the server, also after a restart
+
+After publishing to GitHub Pages:
+
+- [ ] A clean FtcRobotController builds with the `https://` repository line
+- [ ] An older version still resolves after a newer one is published
+
+## For maintainers: publishing
+
+1. Create the GitHub repository `Naimad213/KodiVisualizer` and push to it.
+2. Set `version` in `build.gradle` and `VERSION` in `KodiVisualizer.java`, then push
+   a tag with the same number, such as `v0.1.0`. The Publish workflow adds that
+   version to the `gh-pages` branch.
+3. In the repository's settings, turn on GitHub Pages for the `gh-pages` branch.
+
+The workflow refuses to overwrite a version that is already there.
