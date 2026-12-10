@@ -13,7 +13,7 @@ One hue (278) supplies every neutral.
 | `--bar`, `--bar-raised` | top bar and playback bar |
 | `--ground`, `--panel` | page and surfaces |
 | `--ink`, `--ink-soft` | text |
-| `--accent`, `--accent-soft` | the plan, selection, primary actions |
+| `--accent`, `--accent-soft` | the simulation, selection, primary actions |
 | `--live`, `--live-ink`, `--live-soft` | only what the connected robot sends |
 | `--warn`, `--bad` | reconnecting, unsaved, rejected |
 
@@ -28,10 +28,12 @@ Archivo variable, bundled with the app. Body 15px. Numerals that change use
 
 | Line | Meaning |
 |---|---|
-| solid ink, indigo when selected | planned path |
+| thin solid ink | straight legs between waypoints |
+| thick indigo | the line the simulated pursuit drives |
 | dashed green | path the robot reports |
 | wide pale green | where the robot has driven |
 | dashed indigo outline | playback robot |
+| small indigo ring | where it would coast to a stop |
 | solid green body | live robot, grey and dotted when stale |
 
 ## Controls

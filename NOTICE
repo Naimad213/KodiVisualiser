@@ -11,22 +11,22 @@ Apache License 2.0. Its NOTICE file reads:
   This repository has significant portions of a fork of this repository
   created by Matthew Allen, which is licensed under the Apache License 2.0.
 
-The borrowed files are in visualizer/src/core, with their tests in
-visualizer/test and the field images in visualizer/public/fields.
+The borrowed files are in visualizer/src/core, and the BIOBUZZ field image is in
+visualizer/public/fields:
 
-Changes made to them:
+- view/viewport.ts, view/snap.ts, utils/animation.ts
+- view/scene/svgPath.ts: only polylinePath was kept.
+- utils/math.ts: only the two clamp functions were kept.
+- config/defaults.ts: only the field measurements were kept, with the image
+  address made relative.
+- state/project.svelte.ts: made generic, and no longer tied to Svelte context.
 
-- state/editor.svelte.ts: the path optimizer, the pen tool, the curve-through
-  generator and the tool selection were removed.
-- state/playback.svelte.ts: overlays and collision checks were removed.
-- config/defaults.ts and view/fieldMap.ts: image addresses are relative, and
-  the default robot image was removed.
-- lib/files/fileNames.ts: only withExtension was kept.
-- io/project.ts: the settings block of files from before 2.0.0 is kept as
-  legacySettings instead of being dropped on save.
-- test/golden/*/normalized.json: the two drivetrain offset keys were added.
-  The tests fail without them in the original as well.
-- Imports in the tests point at the new folder.
+------------------------------------------------------------------------
+KodiPursuit
+
+visualizer/src/pursuit is a port to TypeScript of the PursuitController, KodiPID,
+PursuitMath and glide prediction of the KodiPursuit follower, and
+visualizer/test/golden/pursuit.json holds runs recorded from its Java classes.
 
 ------------------------------------------------------------------------
 Software and fonts inside the built web app

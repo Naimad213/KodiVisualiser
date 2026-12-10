@@ -66,19 +66,38 @@ OpMode runs. An edit that lands on a replaced object is reported as failed.
 
 ## 3. Send the robot's position
 
+With KodiPursuit, which works in millimeters from where the robot starts:
+
+```java
+// Once: where the robot starts on the field, in inches, and which way it faces,
+// in degrees counterclockwise from +x. 90 is "up the field".
+KodiVisualizer.startAt(36, 12, 90);
+
+// In your loop:
+Point p = robot.pose();
+KodiVisualizer.poseMm(p.x, p.y, p.theta);
+KodiVisualizer.update();
+```
+
+This assumes your localization reads `(0, 0, 0)` at the start, as in
+`AutoTemplate`. The app's exported code includes the `startAt` line.
+
+With a follower that works in field coordinates, such as Pedro Pathing:
+
 ```java
 follower.update();
 Pose pose = follower.pose();
 KodiVisualizer.pose(pose.x(), pose.y(), pose.heading());
-KodiVisualizer.put("status", status);
 KodiVisualizer.update();
 ```
 
-Coordinates are Pedro Pathing's: inches from the bottom left corner, heading in
-radians, counterclockwise from +x. To draw the path your code is following:
+Field coordinates are inches from the bottom left corner, heading in radians,
+counterclockwise from +x. Add `KodiVisualizer.put("status", status)` for any value
+you want to read in the Telemetry tab. To draw the path your code is following,
+use `path` for field inches or `pathMm` for millimeters from the start:
 
 ```java
-KodiVisualizer.path("auto", new double[][] {{56, 8}, {56, 36}, {80, 60}});
+KodiVisualizer.pathMm("auto", new double[][] {{0, 0}, {0, 700}, {900, 750}});
 ```
 
 ## 4. Open the app
@@ -115,6 +134,7 @@ On a Control Hub:
 - [ ] Classes with `@Config` appear in the Config tab
 - [ ] An edit changes how a running OpMode behaves
 - [ ] The robot's pose follows the real robot
+- [ ] A KodiPursuit run on the robot matches the simulated run closely enough to plan with
 - [ ] `setEnabled(false)` stops the page and the server, also after a restart
 
 After publishing to GitHub Pages:

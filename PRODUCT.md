@@ -14,8 +14,8 @@ web
 FTC robotics team members, mostly high school students, with a mentor now and
 then (inferred). They use the app on a laptop or tablet next to a practice
 field, connected to the robot's Wi-Fi, while an OpMode runs and the robot is
-moving. Two jobs: plan Pedro Pathing autonomous paths, and watch the robot live
-while changing `@Config` values.
+moving. Two jobs: plan waypoint paths for their KodiPursuit follower on the
+BIOBUZZ field, and watch the robot live while changing `@Config` values.
 
 ## Product Purpose
 
@@ -39,18 +39,19 @@ often bright and uneven (inferred). The robot may disconnect at any moment.
 - Svelte 5, TypeScript, Vite. Everything the page needs is bundled; nothing is
   fetched from the internet.
 - Laptop and tablet widths. Phone layouts are not supported.
-- Field coordinates are Pedro Pathing's: inches from the bottom-left corner,
-  heading in radians, counterclockwise from +x.
-- Project files are `.pp` / `.pp.json`. Data the app cannot edit is kept.
+- BIOBUZZ field only. Field coordinates are inches from the bottom-left corner,
+  counterclockwise from +x. Waypoints are millimeters from the start pose, as
+  passed to `goTo`.
+- Path files are `.kodi.json`. Keys the app does not know are kept.
 
 ## Brand Commitments
 
 The name KodiVisualizer. No logo, colors or type are set; the look is built from
-zero and must not copy the Pedro Pathing visualizer it borrows logic from.
+zero and must not copy the Pedro Pathing visualizer it borrows helpers from.
 
 ## Evidence on Hand
 
-Field images for recent seasons in `visualizer/public/fields`. A mock robot
+The BIOBUZZ field image in `visualizer/public/fields`. A mock robot
 (`npm run mock`) produces live pose, telemetry and config values.
 
 ## Product Principles

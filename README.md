@@ -1,10 +1,11 @@
 # KodiVisualizer
 
-KodiVisualizer draws your FTC robot on the field while code runs, lets you change
-`@Config` values from the browser, and plans Pedro Pathing autonomous paths on the
-same field. You add it to your robot controller app as one Gradle dependency.
+KodiVisualizer draws your FTC robot on the BIOBUZZ field while code runs, lets you
+change `@Config` values from the browser, and plans paths for the KodiPursuit
+follower on the same field. You add it to your robot controller app as one Gradle
+dependency.
 
-![The app: the field with the robot and its path on the left, config values on the right](docs/app.jpg)
+![The app: the BIOBUZZ field with waypoints and the robot on the left, the path panel on the right](docs/app.jpg)
 
 Version 0.1.0 has not been published or tried on a Control Hub yet. It builds into
 a clean FtcRobotController, and it runs against the mock robot and against the same
@@ -36,12 +37,15 @@ public class DriveTuning {
 ```
 
 ```java
-follower.update();
-Pose pose = follower.pose();
-KodiVisualizer.pose(pose.x(), pose.y(), pose.heading());
+Point p = robot.pose();                       // KodiPursuit: mm and degrees
+KodiVisualizer.poseMm(p.x, p.y, p.theta);
 KodiVisualizer.put("lift", lift.position());
-KodiVisualizer.update();          // once per loop
+KodiVisualizer.update();                      // once per loop
 ```
+
+Call `KodiVisualizer.startAt(x, y, heading)` once, with where the robot starts on
+the field in inches and degrees. With another follower, send field coordinates
+instead: `KodiVisualizer.pose(x, y, headingRadians)`.
 
 Deploy, join the robot's Wi-Fi and open `http://192.168.43.1:8080/kodi`. A complete
 OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
@@ -49,17 +53,20 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
 ## What you can do in the app
 
 * Watch the robot, the trail it has driven and any path your code sends with
-  `KodiVisualizer.path`.
+  `KodiVisualizer.path` or `pathMm`.
 * Edit booleans, numbers, strings and enums, including fields inside objects and
   arrays. A value shows as saved only after the robot confirms it.
-* Draw paths with Bezier control points, set how the heading changes, play them
-  back, open and save `.pp` files, and export Java or Kotlin.
+* Place `goTo` waypoints and watch how the pursuit follower drives them, with its
+  lookahead, braking and tolerances. Change any tuning value and the run updates.
+* Save paths as `.kodi.json` files and export the Java calls for KodiPursuit.
 
-Not in this version: obstacles and collision checks, the path optimizer, the pen
-tool, GIF export, several files at once, the ruler and protractor, custom field
-images and editing piecewise headings. A file that uses any of these still opens,
-and saving it keeps that data. OnBot Java classes are not supported, and the layout
-needs a laptop or tablet.
+The simulation is a port of the follower's own classes, checked against runs
+recorded from them. The simulated drive has no inertia, battery sag or wheel slip,
+so a real robot lags behind it.
+
+Not in this version: curved paths, other seasons' fields, Pedro `.pp` files and
+Pedro code export, and obstacle checks. OnBot Java classes are not supported, and
+the layout needs a laptop or tablet.
 
 ## Before a match
 
@@ -107,6 +114,7 @@ npm --prefix visualizer run check:robot  # check what a running server sends
 
 ## Credits and license
 
-Apache License 2.0. The path model, motion math, code export and field images come
-from the Pedro Pathing Visualizer. The way the library hooks into the FTC SDK
-follows FTC Dashboard. [NOTICE](NOTICE) lists the details.
+Apache License 2.0. The field image and a few drawing helpers come from the Pedro
+Pathing Visualizer. The pursuit simulation is a port of KodiPursuit. The way the
+library hooks into the FTC SDK follows FTC Dashboard. [NOTICE](NOTICE) lists the
+details.
