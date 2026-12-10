@@ -36,3 +36,11 @@ Resumed session, effort `high`. Result: REVISE, plan SHA256 `30f3e3d70afa98c1d56
 | Id | Severity | Finding | Disposition |
 |---|---|---|---|
 | P6 | medium | Robot code can replace a config object between lookup and write, and the patch reports success on a detached object | Accepted. The server resolves the id again after writing, compares the object chain by reference, and answers `apply_failed` if it changed. The remaining limit is documented |
+
+## Plan review, round 3, 2026-12-10
+
+Resumed session, effort `high`. Result: REVISE, plan SHA256 `bb0a6e04b1abff711325a1a2064cf705013f286f1a3e3f317b08304a99393f0c`, 41 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| P7 | medium | A patch answered `apply_failed` has already written to the detached object | Accepted in part. The server now restores the previous value there, and the plan states exactly what `ok` and `apply_failed` promise. Requiring robot code to take a lock, or refusing nested fields, is rejected: it changes the requested `@Config` behaviour for teams, and FTC Dashboard writes the same way |
