@@ -23,7 +23,7 @@ One tool that plans Pedro Pathing autonomous paths and also works like FTC Dashb
 ## Acceptance criteria
 
 1. A team adds one Maven repository line and one `implementation` line to FtcRobotController, puts `@Config` on a class, and the project builds. The APK contains the web app.
-2. The browser app connects over WebSocket, draws pose and path telemetry on the field, and lists every discovered `@Config` field.
+2. The browser app connects over WebSocket, draws pose and path telemetry on the field, and lists every supported `@Config` field (see "Java behaviour").
 3. Editing a value in the browser changes the Java static field, and the app shows the stored value or the reason it was rejected.
 4. The whole app can be exercised without a Control Hub, against a mock server and against the real Java server running on the desktop.
 5. The protocol is typed and defined before application code. Java and TypeScript test the same JSON fixtures.
@@ -32,7 +32,7 @@ One tool that plans Pedro Pathing autonomous paths and also works like FTC Dashb
 
 ## Non-goals for 0.1.0
 
-Obstacles and the collision view, the optimizer, the pen tool, GIF export, multi-file overlays, ruler and protractor, and the piecewise heading editor. Project files that use these still open, and saving keeps their data. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
+Obstacles and the collision view, the optimizer, the pen tool, the curve-through generator, GIF and image export, multi-file overlays, onion layers, ruler and protractor, and the piecewise heading editor. Project files that use these still open, and saving keeps their data. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
 
 ## Starting point
 
@@ -65,7 +65,22 @@ Two Java modules so that `core` can be tested and run on a desktop with no Andro
 
 ## Borrowed and new
 
-Borrowed into `visualizer/src/core`: `types.ts`, `config/`, `model/`, `sim/`, `io/`, the math files in `utils/`, `lib/codegen`, `lib/pen`, `lib/scene`, `view/viewport.ts`, `view/fieldMap.ts`, `view/snap.ts`, `view/scene/svgPath.ts`, the `project`, `editor` and `playback` state files (overlay support removed from `playback`), their tests, and the field images. A file is left behind if only a non-goal uses it. Field image URLs become relative so the app works under `/kodi/`.
+Borrowed into `visualizer/src/core`, keeping the original folder names. This is the import closure of what version 0.1.0 uses, checked against the source:
+
+- `types.ts`, `config/`, `io/`
+- `model/commands.ts`, `model/curve.ts`, `model/mirror.ts`
+- `sim/motionProfile.ts`, `sim/pose.ts`
+- `utils/animation.ts`, `color.ts`, `filename.ts`, `headingInterpolation.ts`, `ids.ts`, `math.ts`, `normalize.ts`, `pathTraversal.ts`, `settingsPersistence.ts`, `timeCalculator.ts`
+- `lib/codegen/`, `lib/scene/stroke.ts`
+- `view/viewport.ts`, `view/fieldMap.ts`, `view/snap.ts`, `view/scene/svgPath.ts`
+- `state/project.svelte.ts`, `state/editor.svelte.ts`, `state/playback.svelte.ts`
+- the tests that cover these files, with their fixtures and golden output, and the field images. Image URLs become relative so the app works under `/kodi/`.
+
+Three files are edited so that nothing outside this list is imported:
+
+- `state/editor.svelte.ts`: remove the optimizer methods and the `optimizing` flag, the pen stroke state and `commitPenStroke`, and `curveThroughAll`. That drops its imports of `lib/optimizer`, `lib/pen` and `lib/toast`.
+- `state/playback.svelte.ts`: remove overlays and collisions. That drops its imports of `state/overlays.svelte.ts` and `model/collision.ts`.
+- `config/defaults.ts` and `view/fieldMap.ts`: relative image URLs.
 
 Every component, the layout and the styling are new.
 
@@ -102,14 +117,14 @@ export interface RobotPath { id: string; points: [number, number][] }
 
 export type ErrorCode =
   | 'unknown_field' | 'bad_type' | 'out_of_range' | 'bad_option'
-  | 'apply_failed' | 'bad_message' | 'protocol_mismatch';
+  | 'apply_failed' | 'stale_schema' | 'bad_message' | 'protocol_mismatch';
 
 export interface ProtocolError { code: ErrorCode; message: string }
 
 export type ClientMessage =
   | { type: 'hello'; protocol: number }
   | { type: 'ping'; t: number }
-  | { type: 'patchConfig'; requestId: number; id: string; value: Exclude<WireValue, null> };
+  | { type: 'patchConfig'; requestId: number; revision: number; id: string; value: Exclude<WireValue, null> };
 
 export type ServerMessage =
   | { type: 'hello'; protocol: number; server: string; version: string }
@@ -129,6 +144,8 @@ Rules both sides follow:
 
 - `string` and `enum` values may be `null` when read. A patch may not send `null`.
 - A `configValues` message whose `revision` differs from the current schema's is ignored.
+- `patchConfig.revision` is the revision of the schema the user was looking at. The robot first walks the config tree again, so a change made by robot code since the last walk raises the revision, and then rejects a patch whose revision differs with `stale_schema`. The walk, the check and the write happen under one lock.
+- A patch is applied by the connection's reader thread as it arrives. The robot queues no patches, so a disconnect leaves nothing to discard. The app drops its pending patches when the connection ends.
 - A receiver ignores fields it does not know. A message with an unknown `type` or a wrong field type is dropped by the app and answered with `error bad_message` by the robot.
 - The app pings every second and reconnects with growing delays (0.5 s up to 5 s). On reconnect it replaces all config state and drops pending patches, so a stale edit is never replayed.
 
@@ -139,13 +156,17 @@ Annotation: `com.kodivisualizer.Config`, on a class, with an optional display na
 Which fields appear:
 
 - `public static` and not `final`.
-- Primitives, boxed primitives, `String`, enums.
+- `boolean`, `byte`, `short`, `int`, `long`, `float`, `double` and their boxed types, `String`, enums. `char` and `Character` are not supported: they are skipped and logged like any other unsupported type.
 - Arrays of supported types, and objects whose class is outside `java.`, `javax.`, `android.` and `kotlin.`. Their public, non-static, non-final, non-transient fields become leaf fields. Depth limit 4, with cycle detection.
 - Anything else is skipped and logged once.
 
 The server walks the tree again every 250 ms. If the set of ids changes (an array was resized, an object replaced with `null`), it raises `revision` and resends the schema. Otherwise it sends only changed values. A patch is applied by looking up the id in the current tree. Names sent by a client are never resolved by reflection.
 
-Writes happen on a server thread. Robot code reads the new value on its next loop, with no extra synchronization, as with FTC Dashboard.
+Writes happen on a server thread, so Java's memory model matters:
+
+- The server writes a `volatile` counter after each patch and `KodiVisualizer.update()` reads it. Robot code that calls `update()` in its loop is therefore guaranteed to see a patched value after the first `update()` that follows the write, including array elements and nested fields.
+- In the other direction `update()` writes a second `volatile` counter that the config walk reads first, so the walk sees values robot code wrote before that `update()`.
+- Without `update()`, a field needs to be `volatile` for the same guarantee. A plain field is usually seen on the next loop, as with FTC Dashboard, but Java does not promise it. The install guide says both.
 
 Telemetry API: `KodiVisualizer.pose(x, y, heading)`, `.put(key, value)`, `.path(id, points)`, `.clearPaths()`, `.update()`. `update()` never blocks: it publishes a snapshot, and a sender sends at most one every 50 ms. Each client has its own writer thread. Telemetry is latest-wins; control messages are queued in order; a client whose control queue overflows is closed.
 
@@ -205,6 +226,8 @@ Commits are local to this repository. Nothing is pushed.
 | Java core | `gradlew :core:test` | fixtures, nested, array, enum, `final` skipped, bad patch, origin and slow-client tests pass |
 | Both halves | `gradlew :core:runHarness`, then the browser app against it | connect, patch, telemetry work |
 | Browser | built-in browser against the mock | robot moves; patch acknowledged and behaviour changes; bad value rejected; stop and restart the mock to see disconnect and reconnect; screenshots at laptop and tablet widths |
+| Planner, automated | `npm test` | a project with obstacles, piecewise heading and waits survives open, edit and save with that data unchanged; playback duration and Java export match the golden files |
+| Planner, by hand | built-in browser | add a path, drag its end point and a control point, change the heading type, undo and redo, play and scrub, save a `.pp`, reopen it, export Java |
 | Prose | `node scripts/check-prose.mjs` over files written for this project | no invisible characters; `humanizer` pass recorded |
 | Dependency | publish to a local Maven directory; in a scratch clone of FtcRobotController add the repository, the dependency and the sample OpMode; `gradlew assembleDebug` | build passes; APK has the classes and `assets/kodi` |
 

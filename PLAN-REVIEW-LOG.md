@@ -7,3 +7,24 @@
 - Plan: PLAN.md. Log: PLAN-REVIEW-LOG.md.
 - Limits: 5 plan review rounds, 2 build fix rounds, 2 inspection rounds. Inspection is on.
 - Authorization: the user asked for the build and approved the plan in plan mode on 2026-12-10, including downloads for the Android compile check. Pushing and publishing are not authorized.
+
+## Plan review, round 1, 2026-12-10
+
+Reviewer: Codex CLI 0.175.0, read-only. The CLI default model on this PC resolved to `gpt-6-luna`.
+
+Two attempts before this one ended BLOCKED and do not count as review rounds:
+
+1. No file could be read. This PC has no `~/.codex/config.toml`, so every command in read-only mode was "rejected: blocked by policy". The coordinator now adds `-c windows.sandbox="unelevated"` to each Codex call, through a small wrapper around the claudex-loop runner. Checked first: reads work and writes are blocked. No user setting was changed.
+2. Files were readable, but the reviewer returned BLOCKED because no code exists yet. The coordinator added a context note saying this is a plan review, naming the sources to check, and chose reasoning effort `high`.
+
+Result: REVISE, plan SHA256 `926d92c171e849ebacd2c4ea568d68694171ccba800e6b7b9196f82336e12091`, session `01a26134-a066-7040-8abf-812f0aff740a`, 106 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| P1 | medium | `patchConfig` carries no schema revision, so a patch can land on a replaced field | Accepted. Added `revision` and error `stale_schema`; walk, check and write under one lock; no patch queue on the robot |
+| P2 | medium | No Java memory visibility guarantee for patched fields | Accepted. `volatile` counters read and written by `update()`; plain fields without `update()` documented as not guaranteed |
+| P3 | medium | `char` cannot be represented in the protocol | Accepted. `char` and `Character` are unsupported and logged |
+| P4 | low | Borrow list does not match the import graph | Accepted. Plan now lists the checked import closure and the edits; `lib/pen` and `model/collision` are left behind |
+| P5 | low | No verification for the planner flows | Accepted. Added automated and by-hand rows |
+
+Coverage reported: PLAN.md, the log, the original editor, playback and project state files, and the FtcRobotController build files. Limits reported: no tests run; FTC Dashboard source and Control Hub behaviour not checked.
