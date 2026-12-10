@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WebSocket } from "ws";
+import { startMockServer, type MockServer } from "../mock/server";
+import type { ClientMessage, ServerMessage } from "../src/protocol/messages";
+import { parseServerMessage } from "../src/protocol/validate";
+
+const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
+const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
+
+let server: MockServer;
+let socket: WebSocket;
+let received: ServerMessage[];
+let invalid: string[];
+
+type Of<T extends ServerMessage["type"]> = Extract<ServerMessage, { type: T }>;
+
+/** The next message of a type, taken off the queue. */
+async function next<T extends ServerMessage["type"]>(
+  type: T,
+  where: (message: Of<T>) => boolean = () => true,
+): Promise<Of<T>> {
+  return vi.waitFor(() => {
+    const index = received.findIndex((m) => m.type === type && where(m as Of<T>));
+    if (index < 0) throw new Error(`no ${type} yet`);
+    return received.splice(index, 1)[0] as Of<T>;
+  });
+}
+
+const send = (message: ClientMessage | string) =>
+  socket.send(typeof message === "string" ? message : JSON.stringify(message));
+
+let requestId = 0;
+async function patch(id: string, value: boolean | number | string, revision = 1) {
+  send({ type: "patchConfig", requestId: ++requestId, revision, id, value });
+  return next("patchResult", (m) => m.requestId === requestId);
+}
+
+beforeEach(async () => {
+  // The shared setup fakes Date; sockets and timers here need the real ones.
+  vi.useRealTimers();
+  server = await startMockServer(0);
+  received = [];
+  invalid = [];
+  socket = new WebSocket(`ws://127.0.0.1:${server.port}`);
+  socket.on("message", (data) => {
+    const parsed = parseServerMessage(data.toString());
+    if (parsed.ok) received.push(parsed.message);
+    else invalid.push(`${parsed.error}: ${data.toString()}`);
+  });
+  await new Promise((resolve) => socket.once("open", resolve));
+});
+
+afterEach(async () => {
+  expect(invalid).toEqual([]);
+  socket.terminate();
+  await server.close();
+});
+
+describe("mock robot", () => {
+  it("answers hello with the schema and the route, then streams telemetry", async () => {
+    send({ type: "hello", protocol: 1 });
+    expect(await next("hello")).toMatchObject({ protocol: 1 });
+    const schema = await next("configSchema");
+    const types = new Set(schema.groups.flatMap((g) => g.fields.map((f) => f.type)));
+    expect([...types].sort()).toEqual(
+      ["boolean", "double", "enum", "float", "int", "long", "string"],
+    );
+    expect((await next("path")).paths.length).toBeGreaterThan(0);
+    const first = await next("telemetry");
+    const later = await next("telemetry", (m) => m.seq > first.seq + 5);
+    expect(later.pose).not.toEqual(first.pose);
+  });
+
+  it("sends nothing to a client that has not said hello", async () => {
+    send({ type: "ping", t: 1 });
+    send({ type: "patchConfig", requestId: 1, revision: 1, id: `${DRIVE}/running`, value: false });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(received).toEqual([]);
+    expect(server.robot.values().get(`${DRIVE}/running`)).toBe(true);
+  });
+
+  it("closes a client with another protocol version", async () => {
+    const closed = new Promise((resolve) => socket.once("close", resolve));
+    send({ type: "hello", protocol: 2 });
+    expect(await next("error")).toMatchObject({ code: "protocol_mismatch" });
+    await closed;
+  });
+
+  it("applies a patch, reports bad ones and changes how it drives", async () => {
+    send({ type: "hello", protocol: 1 });
+    await next("configSchema");
+    await next("path");
+
+    expect(await patch(`${DRIVE}/route`, "STRAIGHT")).toMatchObject({ ok: true });
+    expect((await next("path")).paths).toHaveLength(2);
+
+    expect(await patch(`${DRIVE}/running`, false)).toMatchObject({ ok: true, value: false });
+    const stopped = await next("telemetry", (m) =>
+      m.entries.some((e) => e.value === "stopped"),
+    );
+    const after = await next("telemetry", (m) => m.seq > stopped.seq + 3);
+    expect(after.pose).toEqual(stopped.pose);
+
+    expect(await patch(`${ARM}/servoDirection`, 200)).toMatchObject({
+      ok: false,
+      error: { code: "out_of_range" },
+    });
+    expect(await patch(`${DRIVE}/route`, "ZIGZAG")).toMatchObject({
+      ok: false,
+      error: { code: "bad_option" },
+    });
+    expect(await patch(`${DRIVE}/nothing`, 1)).toMatchObject({
+      ok: false,
+      error: { code: "unknown_field" },
+    });
+  });
+
+  it("resends the schema when an array changes size and refuses the old revision", async () => {
+    send({ type: "hello", protocol: 1 });
+    await next("configSchema");
+
+    expect(await patch(`${ARM}/stages`, 5)).toMatchObject({ ok: true });
+    const schema = await next("configSchema");
+    expect(schema.revision).toBe(2);
+    const arm = schema.groups.find((g) => g.name === "ArmConstants")!;
+    expect(arm.fields.filter((f) => f.path[0] === "positions")).toHaveLength(5);
+
+    expect(await patch(`${ARM}/positions/4`, 7, 1)).toMatchObject({
+      ok: false,
+      error: { code: "stale_schema" },
+    });
+    expect(await patch(`${ARM}/positions/4`, 7, 2)).toMatchObject({ ok: true, value: 7 });
+  });
+
+  it("answers a malformed frame and a ping", async () => {
+    send({ type: "hello", protocol: 1 });
+    send("{nope");
+    expect(await next("error")).toMatchObject({ code: "bad_message" });
+    send({ type: "ping", t: 42 });
+    expect(await next("pong")).toEqual({ type: "pong", t: 42 });
+  });
+});
