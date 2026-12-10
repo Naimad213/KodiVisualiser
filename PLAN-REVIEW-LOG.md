@@ -52,3 +52,13 @@ Resumed session, effort `high`. Result: REVISE, plan SHA256 `df86211965011b15d30
 | Id | Severity | Finding | Disposition |
 |---|---|---|---|
 | P8 | medium | The restore cannot tell the server's write from a robot write of the same value, so the plan promised too much | Accepted. The restore is described as best effort, and `apply_failed` promises only that the active config was not changed |
+
+## Plan review, round 5, 2026-12-10
+
+Resumed session, effort `high`. Result: **APPROVED**, no findings, plan SHA256 `a40d351b2f91e07435db030130825193e3686947feebc8e33773fc073ac3e212`, 40 s. Approval check against the committed PLAN.md run after this round.
+
+Limits the reviewer reported: no tests run (no code yet); Control Hub lifecycle and runtime behaviour unverified.
+
+## Build, 2026-12-10
+
+Builder: Claude, in the host session.
