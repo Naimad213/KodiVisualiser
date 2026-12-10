@@ -85,7 +85,7 @@
           <button class="choose" aria-pressed={app.selected === index} onclick={() => app.select(index)}>
             <span class="number">{index + 1}</span>
             <span class="call">{waypoint.x}, {waypoint.y}</span>
-            <span class="heading">{waypoint.heading === null ? "keeps heading" : `${waypoint.heading}°`}</span>
+            <span class="heading">{waypoint.heading === null ? "keep" : `${waypoint.heading}°`}</span>
           </button>
           <button class="btn icon quiet" aria-label="Move waypoint {index + 1} up" disabled={index === 0} onclick={() => app.reorder(index, -1)}>
             <ArrowUp size={15} aria-hidden="true" />
@@ -150,6 +150,8 @@
 <style>
   section {
     display: grid;
+    /* Without this a long row widens the whole panel. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.55rem;
     padding: 0.9rem;
     border-bottom: 1px solid var(--line);
@@ -197,6 +199,15 @@
     border-radius: var(--radius);
   }
 
+  .row .btn.icon {
+    flex: none;
+    width: 1.75rem;
+  }
+
+  .grid > :global(*) {
+    min-width: 0;
+  }
+
   .row.selected {
     background: var(--accent-soft);
   }
@@ -208,6 +219,7 @@
     gap: 0.6rem;
     min-width: 0;
     min-height: 2.3rem;
+    overflow: hidden;
     padding: 0 0.4rem;
     border: 0;
     background: transparent;
@@ -230,6 +242,9 @@
   .call {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-stretch: 87%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

@@ -66,10 +66,12 @@ export const toPoints = (waypoints: Waypoint[]): Point[] =>
 
 export function createDefaultPath(): PathDoc {
   return {
-    start: { x: 24, y: 24, heading: 90 },
+    // Along the open floor below the HIVEs.
+    start: { x: 36, y: 12, heading: 90 },
     waypoints: [
-      { x: 0, y: 600, heading: null },
-      { x: 600, y: 1100, heading: null },
+      { x: 0, y: 700, heading: null },
+      { x: 900, y: 750, heading: null },
+      { x: 1700, y: 200, heading: -90 },
     ],
     pursuit: { ...TUNED },
     drive: { ...DEFAULT_DRIVE },
