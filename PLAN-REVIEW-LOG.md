@@ -44,3 +44,11 @@ Resumed session, effort `high`. Result: REVISE, plan SHA256 `bb0a6e04b1abff71132
 | Id | Severity | Finding | Disposition |
 |---|---|---|---|
 | P7 | medium | A patch answered `apply_failed` has already written to the detached object | Accepted in part. The server now restores the previous value there, and the plan states exactly what `ok` and `apply_failed` promise. Requiring robot code to take a lock, or refusing nested fields, is rejected: it changes the requested `@Config` behaviour for teams, and FTC Dashboard writes the same way |
+
+## Plan review, round 4, 2026-12-10
+
+Resumed session, effort `high`. Result: REVISE, plan SHA256 `df86211965011b15d30a826696cafa4085c66b1db9e533720daa1dd29d795b9f`, 39 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| P8 | medium | The restore cannot tell the server's write from a robot write of the same value, so the plan promised too much | Accepted. The restore is described as best effort, and `apply_failed` promises only that the active config was not changed |
