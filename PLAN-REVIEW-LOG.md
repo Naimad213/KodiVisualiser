@@ -184,3 +184,30 @@ Not verified: anything on a Control Hub, including whether a real run matches th
 The user asked for every length in millimeters, and then for the interface to follow the Kodikas Robotics identity. The identity pins color, type and logo, so no design direction was rolled: this is the pinned case of the `impeccable` workflow. Colors were read from the identity file, the logo extracted from it as vectors, and Upheaval taken from the TrueType file installed on this PC. `impeccable`'s detector and the browser checks are recorded below with the verification.
 
 Prose pass (`clean-user-facing-text`): README.md, docs/install.md, DESIGN.md, PRODUCT.md and NOTICE all scored in the `low` density tier (0.03 to 0.15), so by the skill's own rule nothing was rewritten. The deterministic scan found no invisible characters.
+
+## Code inspection of units and branding, 2026-12-10
+
+Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `61da930`, head `3e81216`. Result: REVISE, 99 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| R1 | medium | PLAN.md still described inches, `/ 25.4` and `poseMm` below the millimeter section | Accepted, passages rewritten |
+| R2 | low | The connection error was small white text on the brand magenta | Accepted, now on its own light card |
+
+It reported no remaining inch assumption or double conversion in the code. The two fixes were made after the inspection and were not inspected.
+
+## Verification of units and branding, 2026-12-10
+
+Fresh clone of `3e81216`.
+
+| Check | Result |
+|---|---|
+| `npm run check`, `npm test`, `npm run build` | 0 errors; 124 of 124 passed; built |
+| `gradlew :core:test` | 35 of 35 passed |
+| Dependency | published locally; the scratch FtcRobotController with the sample and the start frame helpers built with `assembleDebug`; the APK holds the logo, Montserrat, Upheaval and the licence files |
+| Built app under `/kodi/` | logo, both fonts and the field image loaded |
+| Browser against the mock | millimeters in fields, telemetry and export; no page or panel overflow at 1024x768 and 768x1024; reconnecting state; header on one row at 1280 |
+| Prose | 119 files, no invisible characters |
+| `impeccable detect` | one warning, Montserrat as an overused font; kept, because the identity specifies it |
+
+Not verified: anything on a Control Hub, and the terms under which Upheaval may be redistributed.

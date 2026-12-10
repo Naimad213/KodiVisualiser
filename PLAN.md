@@ -36,10 +36,10 @@ The follower in `C:\Users\oknvs\AndroidStudioProjects\KodiPursuit`, read only: `
 
 ### Frames and units
 
-- The field stays 141.5 inches square, origin bottom left, heading counterclockwise from +x.
-- A path has a start pose on the field (inches, degrees) and waypoints in the **robot's start frame**: x millimetres to the robot's right, y millimetres forward, heading in degrees counterclockwise from the start heading, or empty for "keep the heading target". These are exactly the arguments of `goTo`.
+- The field is 3594.1 mm square (141.5 in), origin bottom left, heading counterclockwise from +x. (units changed)
+- A path has a start pose on the field (millimeters, degrees) and waypoints in the **robot's start frame**: x millimetres to the robot's right, y millimetres forward, heading in degrees counterclockwise from the start heading, or empty for "keep the heading target". These are exactly the arguments of `goTo`.
 - **Two heading conventions.** The field counts headings from +x. The follower counts from its own +Y: in `PursuitMath.robotToField`, heading 0 faces +Y with +X to the right. The follower's frame is the robot's frame at the start, where its localization reads `(0, 0, 0)` (as in `AutoTemplate`). So a follower heading `theta` is field heading `h + theta`, where `h` is the field heading the robot starts with, and the follower's whole frame is the field frame turned by `h - 90`.
-- With start `(sx, sy, h)`: `fieldX = sx + (x cos(h-90) + y cos h) / 25.4`, `fieldY = sy + (x sin(h-90) + y sin h) / 25.4`. At `h = 90` this is `sx + x / 25.4, sy + y / 25.4`; at `h = 0` (facing +x) the robot's right is field -y. Waypoint headings and `poseMm` headings are `theta` and need no other conversion; exported `goTo` calls use the stored numbers unchanged. `protocol/fixtures/frames.json` holds the app and the library to the same cases. A team whose localization starts at another pose must convert it to this frame first; the guide says so.
+- With start `(sx, sy, h)`: `fieldX = sx + x cos(h-90) + y cos h`, `fieldY = sy + x sin(h-90) + y sin h`. (units changed) At `h = 90` this is `sx + x, sy + y`; at `h = 0` (facing +x) the robot's right is field -y. Waypoint headings and `poseFromStart` headings are `theta` and need no other conversion; exported `goTo` calls use the stored numbers unchanged. `protocol/fixtures/frames.json` holds the app and the library to the same cases. A team whose localization starts at another pose must convert it to this frame first; the guide says so.
 
 ### Port and simulation
 
@@ -50,12 +50,12 @@ The follower in `C:\Users\oknvs\AndroidStudioProjects\KodiPursuit`, read only: `
 ### The planner
 
 - Place, drag, reorder and delete waypoints; set the start pose; edit every pursuit value and the drive figures; play the run. Playback shows the simulated robot, the path it actually drives, the predicted stop point, and how the run ended (`FINISHED`, `TIMED_OUT`, `NOT_TUNED`, or still running at 60 s).
-- Files are `.kodi.json`: `{format: "kodi-path", version: 1, start, waypoints, pursuit, drive}`. Keys the app does not know are written back unchanged.
+- Files are `.kodi.json`: `{format: "kodi-path", version: 2, start, waypoints, pursuit, drive}`; version 1 stored the start and robot size in inches. Keys the app does not know are written back unchanged.
 - Export writes Java for KodiPursuit: the `KodiConfig.setPursuitConstants` and `setTolerance` calls, `goTo(...).execute()`, and the `KodiVisualizer.startAt` line.
 
 ### Library and mock
 
-- `KodiVisualizer.startAt(xInches, yInches, headingDegrees)`, `.poseMm(xMm, yMm, headingDegrees)` and `.pathMm(id, points)` convert KodiPursuit coordinates to field coordinates with the formula above, so a team does not do it by hand. `pose` and `path` stay as they are.
+- `KodiVisualizer.startAt(xMm, yMm, headingDegrees)`, `.poseFromStart(xMm, yMm, headingDegrees)` and `.pathFromStart(id, points)` convert KodiPursuit coordinates to field coordinates with the formula above, so a team does not do it by hand. `pose` and `path` take field millimeters. (units and names changed)
 - The mock robot drives a BIOBUZZ route with the same port. Its Config tab has a `KodiConfig` group with the follower's field names, and editing them changes how it drives. It keeps a second group that covers the other wire types.
 
 ### Removed
@@ -85,7 +85,7 @@ One tool that plans waypoint paths for the team's pure pursuit follower on the B
 - (changed: see the 2026-12-10 section) The remaining borrowed code comes from the Pedro Pathing visualizer copy at `../Visualizer-main` (Apache 2.0, Svelte 5 and TypeScript). LICENSE and NOTICE come with it, and NOTICE records the changes.
 - The FTC SDK hooks follow FTC Dashboard (MIT): `@OnCreate`, `@WebHandlerRegistrar`, a `DexFile` scan for annotated classes, and NanoWSD. Source: `FtcDashboard.java` in `acmerobotics/ftc-dashboard`.
 - FTC SDK on `master` is 12.0.0, compileSdk 30, minSdk 24, Java 8.
-- Pedro Pathing is at 3.0.2. `Follower.pose()` returns the current pose. Coordinates are inches from the bottom-left corner, heading in radians, counterclockwise from +x.
+- Pedro Pathing is at 3.0.2. `Follower.pose()` returns the current pose. Pedro coordinates are inches from the bottom-left corner, heading in radians, counterclockwise from +x; KodiVisualizer takes the same frame in millimeters. (units changed)
 
 ## Layout
 
@@ -138,7 +138,7 @@ export interface ConfigField {
 
 export interface ConfigGroup { id: string; name: string; fields: ConfigField[] }
 
-export interface Pose { x: number; y: number; heading: number }  // inches, inches, radians; all finite
+export interface Pose { x: number; y: number; heading: number }  // field millimeters, millimeters, radians; all finite
 
 export interface TelemetryEntry { key: string; value: string }
 

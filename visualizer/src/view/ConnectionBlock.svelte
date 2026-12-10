@@ -115,11 +115,14 @@
     width: 10.5rem;
   }
 
+  /* White on the brand magenta is too faint for small text, so it gets a card. */
   .problem {
-    flex-basis: 100%;
-    text-align: right;
+    margin-left: auto;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius);
+    background: var(--bad-soft);
+    color: var(--bad);
     font-size: 0.87rem;
     font-weight: 700;
-    color: var(--on-bar);
   }
 </style>
