@@ -70,3 +70,29 @@ Deviation, found during the build: the approved plan made Gson a normal dependen
 `humanizer` rules applied to README.md, docs/install.md, DESIGN.md, PRODUCT.md, NOTICE, interface text, error messages and code comments. Changes: an en dash used as an empty-value placeholder, British spellings, one vague error message, one heading, and a NOTICE section for the bundled font, icons and framework.
 
 Invisible characters: `node scripts/check-prose.mjs` and the `watermarks-remover` inspector (deterministic layer only; no rewrite step, nothing from `stealer/`) over 107 files, no findings. The plugin's write hook stayed in `check` mode. It flagged `scripts/check-prose.mjs` once, when that script first held the characters literally; it was rewritten to use code points.
+
+## Plan changes during the build
+
+- Gson is `compileOnly` (see "Deviation" above).
+- "Custom field and robot images" added to the non-goals: the approved short plan never listed them, and the new interface does not offer them.
+
+PLAN.md SHA256 after these edits: `1a67f50ecfd1167ebe249e96eb9e24a30e2e4f3074cde82c6c42350c2f4ba0f2`. Not re-reviewed on its own; the code inspection judges the build against this text.
+
+## Verification, 2026-12-10
+
+Run on a fresh clone of commit b74dc7b unless noted.
+
+| Check | Result |
+|---|---|
+| `npm run check` | 0 errors, 0 warnings |
+| `npm test` | 248 of 248 passed |
+| `npm run build` | `dist/` produced |
+| `gradlew :core:test` | 29 of 29 passed |
+| Prose | 107 files, no invisible characters; humanizer pass recorded above |
+| Dependency | published to a local Maven folder; a fresh FtcRobotController with the repository, the dependency, the sample OpMode, the quickstart's `Constants` and `com.pedropathing:revhub:3.0.2` built with `assembleDebug`, duplicate-class check included; APK holds the classes once each and 17 web files |
+| Both halves | `:core:runHarness` with the built app served under `/kodi/`: connected, listed the Java config classes, an edit to `radius` changed the path and motion, an array resized by robot code reloaded the schema, telemetry arrived |
+| Browser against the mock | robot moved, edits acknowledged and changed driving, out of range value rejected with a reason, mock stopped and restarted showed Reconnecting then fresh values; screenshots at 1440, 1280, 1024x768 and 768x1024 |
+| Planner by hand | added a path, dragged its end and a control point, undo and redo, scrubbed playback, exported Java; save and reopen checked through the page's own file input with 6 obstacles kept |
+| Extra | all 18 references from NanoWSD 2.3.1 and the server into NanoHTTPD exist in the copy inside `RobotCore` 12.0.0 |
+
+Not verified: anything on a Control Hub (class scan, lifecycle hooks, serving the web files), GitHub Pages and the two workflows (nothing is pushed), and the exported Java compiled against Pedro.
