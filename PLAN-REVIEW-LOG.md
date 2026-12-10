@@ -28,3 +28,11 @@ Result: REVISE, plan SHA256 `926d92c171e849ebacd2c4ea568d68694171ccba800e6b7b919
 | P5 | low | No verification for the planner flows | Accepted. Added automated and by-hand rows |
 
 Coverage reported: PLAN.md, the log, the original editor, playback and project state files, and the FtcRobotController build files. Limits reported: no tests run; FTC Dashboard source and Control Hub behaviour not checked.
+
+## Plan review, round 2, 2026-12-10
+
+Resumed session, effort `high`. Result: REVISE, plan SHA256 `30f3e3d70afa98c1d5648b66b921a5796cb287e0ef0432051c87275ed9c59143`, 73 s. Round 1 findings reported as addressed.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| P6 | medium | Robot code can replace a config object between lookup and write, and the patch reports success on a detached object | Accepted. The server resolves the id again after writing, compares the object chain by reference, and answers `apply_failed` if it changed. The remaining limit is documented |

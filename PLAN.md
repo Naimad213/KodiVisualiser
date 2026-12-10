@@ -162,6 +162,8 @@ Which fields appear:
 
 The server walks the tree again every 250 ms. If the set of ids changes (an array was resized, an object replaced with `null`), it raises `revision` and resends the schema. Otherwise it sends only changed values. A patch is applied by looking up the id in the current tree. Names sent by a client are never resolved by reflection.
 
+Robot code does not take the server's lock, so it can replace an array or a config object while a patch is being written. After writing, the server resolves the id again from the static field and compares every object on the way, by reference. If any differs, the write went to a detached object and the result is `apply_failed` ("replaced while writing, try again"). Otherwise the result carries the value read back through that second path. The limit, stated in the guide: robot code that replaces or reassigns a config value after this check overrides the edit, and the next `configValues` shows what the robot actually holds.
+
 Writes happen on a server thread, so Java's memory model matters:
 
 - The server writes a `volatile` counter after each patch and `KodiVisualizer.update()` reads it. Robot code that calls `update()` in its loop is therefore guaranteed to see a patched value after the first `update()` that follows the write, including array elements and nested fields.
