@@ -1,8 +1,14 @@
 /** Java for the KodiPursuit follower. */
 import type { PathDoc } from "./model";
 
-/** At most three decimals, with no trailing zeros. */
-const number = (value: number) => String(Math.round(value * 1000) / 1000);
+/** At most three decimals, with no trailing zeros, as a literal Java accepts. */
+function number(value: number): string {
+  const rounded = Math.round(value * 1000) / 1000;
+  // A huge value overflows when scaled for rounding; it has no decimals anyway.
+  const text = String(Number.isFinite(rounded) ? rounded : value);
+  // A whole number past the int range needs to be a double literal.
+  return /^-?\d+$/.test(text) && Math.abs(value) > 2147483647 ? `${text}.0` : text;
+}
 
 export function exportJava(doc: PathDoc, withTuning: boolean): string {
   const lines: string[] = [];

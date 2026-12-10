@@ -95,6 +95,15 @@ describe("export", () => {
     await expect(exportJava(doc, true)).toMatchFileSnapshot("golden/export.java.txt");
   });
 
+  it("writes numbers Java accepts, however large", () => {
+    const code = exportJava(
+      { ...doc, waypoints: [{ x: 1e305, y: 3_000_000_000, heading: -1e300 }] },
+      false,
+    );
+    expect(code).toContain("goTo(1e+305, 3000000000.0, -1e+300)");
+    expect(code).not.toContain("Infinity");
+  });
+
   it("can leave the tuning values out", () => {
     const code = exportJava(doc, false);
     expect(code).not.toContain("KodiConfig");

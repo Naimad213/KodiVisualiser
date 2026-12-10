@@ -153,3 +153,28 @@ Result: REVISE, plan SHA256 `30e86034357c92aa3c6e79c8357ab4230ed065d48b1c2410aef
 ### Plan review of the change, round 3
 
 Result: **APPROVED**, no findings, plan SHA256 `12e3934e308a6614daf5ba0eefaaa14a1602bedf989ba3d946bb42a6199b79d5`.
+
+## Code inspection of the change, 2026-12-10
+
+Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `95e7536`, head `f2b5da8`. Result: REVISE, 165 s.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| KV-8 | low | A very large coordinate in a file exports Java that does not compile | Accepted, fixed with a test. The edit was made after the inspection, so it was not inspected |
+
+It reported no behaviour difference between the port and the Java classes.
+
+## Verification of the change, 2026-12-10
+
+Fresh clone of `f2b5da8` unless noted.
+
+| Check | Result |
+|---|---|
+| `npm run check`, `npm test`, `npm run build` | 0 errors; 122 of 122 passed; built. After the KV-8 fix: 123 of 123 |
+| `gradlew :core:test` | 35 of 35 passed |
+| Pursuit port | 7 runs recorded from the Java classes match to six decimals, with the same status and step count |
+| Dependency | published locally; the scratch FtcRobotController, with `startAt`, `poseMm` and `pathMm` added to the sample, built with `assembleDebug`; APK holds the web app with the BIOBUZZ image only |
+| Browser against the mock | added and dragged waypoints, changed `targetR`, scrubbed playback, exported, undo and redo, saved and reopened, edited a `KodiConfig` value on the mock, set a null text value to an empty string; screenshots at 1280, 1024x768 and 768x1024 |
+| Prose | 116 files, no invisible characters |
+
+Not verified: anything on a Control Hub, including whether a real run matches the simulated one; the exported Java compiled inside the KodiPursuit project; GitHub Pages and the workflows.
