@@ -1,0 +1,324 @@
+/**
+ * The link to the robot and everything it has told us. Reconnects with growing
+ * delays; on reconnect the config state is replaced and unanswered patches are
+ * dropped, so an old edit is never sent twice.
+ */
+import {
+  PROTOCOL_VERSION,
+  type ClientMessage,
+  type ConfigGroup,
+  type Pose,
+  type RobotPath,
+  type ServerMessage,
+  type TelemetryEntry,
+  type WireValue,
+} from "../protocol/messages";
+import { parseServerMessage } from "../protocol/validate";
+
+export type LinkState =
+  | "off" /* the user is not connected */
+  | "connecting"
+  | "live"
+  | "waiting" /* lost; trying again shortly */
+  | "mismatch"; /* the robot speaks another protocol */
+
+export type FieldStatus =
+  | { kind: "pending"; requestId: number }
+  | { kind: "saved" }
+  | { kind: "error"; message: string };
+
+/** What the connection needs from a WebSocket, so tests can stand one in. */
+export interface Socket {
+  send(data: string): void;
+  close(): void;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: ((event: unknown) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+}
+
+const RETRY_MS = [500, 1000, 2000, 4000, 5000];
+const PING_MS = 1000;
+/** No pong for this long means the link is dead even if it has not closed. */
+const SILENCE_MS = 5000;
+const TRAIL_LIMIT = 2000;
+/** Inches the robot must move before the trail grows. */
+const TRAIL_STEP = 0.5;
+/** A jump this far between two poses is a reset, not driving. */
+const TRAIL_JUMP = 24;
+
+export class RobotConnection {
+  state = $state<LinkState>("off");
+  latencyMs = $state<number | null>(null);
+  server = $state<string>("");
+  /** The last problem worth telling the user about. */
+  problem = $state<string | null>(null);
+
+  revision = $state(0);
+  groups = $state.raw<ConfigGroup[]>([]);
+  values = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
+  statuses = $state.raw<ReadonlyMap<string, FieldStatus>>(new Map());
+
+  pose = $state.raw<Pose | null>(null);
+  entries = $state.raw<TelemetryEntry[]>([]);
+  /** Where the robot has been; null marks a break after a jump. */
+  trail = $state.raw<([number, number] | null)[]>([]);
+  paths = $state.raw<RobotPath[]>([]);
+  /** When the last telemetry arrived, on this computer's clock. */
+  lastTelemetry = $state<number | null>(null);
+
+  #create: (url: string) => Socket;
+  #now: () => number;
+  #url = "";
+  #socket: Socket | null = null;
+  #attempts = 0;
+  #retry: ReturnType<typeof setTimeout> | null = null;
+  #pinger: ReturnType<typeof setInterval> | null = null;
+  #heard = 0;
+  #requestId = 0;
+
+  constructor(
+    create: (url: string) => Socket = (url) =>
+      new WebSocket(url) as unknown as Socket,
+    now: () => number = () => performance.now(),
+  ) {
+    this.#create = create;
+    this.#now = now;
+  }
+
+  connect(url: string): void {
+    this.disconnect();
+    if (url !== this.#url) this.#forgetRobot();
+    this.#url = url;
+    this.#attempts = 0;
+    this.problem = null;
+    this.#open();
+  }
+
+  disconnect(): void {
+    this.#clearTimers();
+    this.#dropSocket();
+    this.#dropPending();
+    this.state = "off";
+    this.latencyMs = null;
+  }
+
+  /** Ask the robot to change a value. Returns false if it could not be sent. */
+  patch(id: string, value: Exclude<WireValue, null>): boolean {
+    if (this.state !== "live") return false;
+    const requestId = ++this.#requestId;
+    this.#setStatus(id, { kind: "pending", requestId });
+    this.#send({
+      type: "patchConfig",
+      requestId,
+      revision: this.revision,
+      id,
+      value,
+    });
+    return true;
+  }
+
+  /** Show why a value was not sent. */
+  reject(id: string, message: string): void {
+    this.#setStatus(id, { kind: "error", message });
+  }
+
+  clearStatus(id: string): void {
+    if (!this.statuses.has(id)) return;
+    const next = new Map(this.statuses);
+    next.delete(id);
+    this.statuses = next;
+  }
+
+  clearTrail(): void {
+    this.trail = [];
+  }
+
+  #open(): void {
+    this.state = "connecting";
+    let socket: Socket;
+    try {
+      socket = this.#create(this.#url);
+    } catch {
+      this.problem = "That address cannot be opened.";
+      this.state = "off";
+      return;
+    }
+    this.#socket = socket;
+    this.#heard = this.#now();
+    socket.onopen = () => this.#send({ type: "hello", protocol: PROTOCOL_VERSION });
+    socket.onmessage = (event) => {
+      if (typeof event.data === "string") this.#receive(event.data);
+    };
+    socket.onclose = () => this.#lost();
+    socket.onerror = () => {};
+    // Also covers an attempt that never opens.
+    this.#pinger = setInterval(() => this.#ping(), PING_MS);
+  }
+
+  #ping(): void {
+    if (this.#now() - this.#heard > SILENCE_MS) {
+      this.#lost();
+      return;
+    }
+    if (this.state === "live") this.#send({ type: "ping", t: this.#now() });
+  }
+
+  #lost(): void {
+    if (this.state === "off" || this.state === "mismatch") return;
+    this.#clearTimers();
+    this.#dropSocket();
+    this.#dropPending();
+    this.state = "waiting";
+    this.latencyMs = null;
+    const delay = RETRY_MS[Math.min(this.#attempts, RETRY_MS.length - 1)];
+    this.#attempts++;
+    this.#retry = setTimeout(() => this.#open(), delay);
+  }
+
+  #send(message: ClientMessage): void {
+    try {
+      this.#socket?.send(JSON.stringify(message));
+    } catch {
+      this.#lost();
+    }
+  }
+
+  #receive(text: string): void {
+    const parsed = parseServerMessage(text);
+    if (!parsed.ok) return;
+    this.#heard = this.#now();
+    this.#apply(parsed.message);
+  }
+
+  #apply(message: ServerMessage): void {
+    switch (message.type) {
+      case "hello":
+        if (message.protocol !== PROTOCOL_VERSION) {
+          this.#mismatch(
+            `The robot speaks protocol ${message.protocol}, this app ${PROTOCOL_VERSION}.`,
+          );
+          return;
+        }
+        this.#attempts = 0;
+        this.#forgetRobot();
+        this.server = `${message.server} ${message.version}`;
+        this.state = "live";
+        this.problem = null;
+        this.#send({ type: "ping", t: this.#now() });
+        break;
+      case "pong":
+        this.latencyMs = Math.max(0, Math.round(this.#now() - message.t));
+        break;
+      case "configSchema":
+        this.revision = message.revision;
+        this.groups = message.groups;
+        this.values = new Map(
+          message.groups.flatMap((group) =>
+            group.fields.map((field): [string, WireValue] => [field.id, field.value]),
+          ),
+        );
+        // Keep what is still about a listed field, or still unanswered.
+        this.statuses = new Map(
+          [...this.statuses].filter(
+            ([id, status]) => status.kind === "pending" || this.values.has(id),
+          ),
+        );
+        break;
+      case "configValues": {
+        if (message.revision !== this.revision) return;
+        const next = new Map(this.values);
+        for (const { id, value } of message.values) next.set(id, value);
+        this.values = next;
+        break;
+      }
+      case "patchResult": {
+        const status = this.statuses.get(message.id);
+        // A newer edit of the same field is still waiting; keep showing that.
+        const latest =
+          status?.kind === "pending" && status.requestId === message.requestId;
+        if (message.ok) {
+          this.values = new Map(this.values).set(message.id, message.value);
+          if (latest) this.#setStatus(message.id, { kind: "saved" });
+        } else if (latest) {
+          this.#setStatus(message.id, {
+            kind: "error",
+            message: message.error.message,
+          });
+        }
+        break;
+      }
+      case "telemetry":
+        this.lastTelemetry = this.#now();
+        this.entries = message.entries;
+        if (message.pose) this.#move(message.pose);
+        break;
+      case "path":
+        this.paths = message.paths;
+        break;
+      case "error":
+        if (message.code === "protocol_mismatch") this.#mismatch(message.message);
+        else this.problem = message.message;
+        break;
+    }
+  }
+
+  #move(pose: Pose): void {
+    this.pose = pose;
+    const last = this.trail.at(-1);
+    const moved = last ? Math.hypot(pose.x - last[0], pose.y - last[1]) : null;
+    if (moved !== null && moved < TRAIL_STEP) return;
+    const kept = this.trail.slice(2 - TRAIL_LIMIT);
+    if (moved !== null && moved > TRAIL_JUMP) kept.push(null);
+    this.trail = [...kept, [pose.x, pose.y]];
+  }
+
+  #mismatch(message: string): void {
+    this.#clearTimers();
+    this.#dropSocket();
+    this.state = "mismatch";
+    this.problem = message;
+  }
+
+  #setStatus(id: string, status: FieldStatus): void {
+    this.statuses = new Map(this.statuses).set(id, status);
+  }
+
+  #dropPending(): void {
+    this.statuses = new Map(
+      [...this.statuses].map(([id, status]): [string, FieldStatus] => [
+        id,
+        status.kind === "pending"
+          ? { kind: "error", message: "Not confirmed: the connection was lost." }
+          : status,
+      ]),
+    );
+  }
+
+  /** A new robot, or the same one restarted: nothing old still holds. */
+  #forgetRobot(): void {
+    this.revision = 0;
+    this.groups = [];
+    this.values = new Map();
+    this.statuses = new Map();
+    this.pose = null;
+    this.entries = [];
+    this.paths = [];
+    this.lastTelemetry = null;
+    this.server = "";
+  }
+
+  #dropSocket(): void {
+    const socket = this.#socket;
+    this.#socket = null;
+    if (!socket) return;
+    socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+    socket.close();
+  }
+
+  #clearTimers(): void {
+    if (this.#retry) clearTimeout(this.#retry);
+    if (this.#pinger) clearInterval(this.#pinger);
+    this.#retry = this.#pinger = null;
+  }
+}

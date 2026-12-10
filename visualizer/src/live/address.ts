@@ -1,0 +1,34 @@
+/** Where the robot is: the default, and what the user may type instead. */
+import { DEFAULT_PORT } from "../protocol/messages";
+
+/** The robot controller's own web server, which serves the app under /kodi/. */
+const ROBOT_WEB_PORT = "8080";
+
+interface Page {
+  hostname: string;
+  port: string;
+  pathname: string;
+}
+
+/** The robot's address when it serves the page, otherwise this computer. */
+export function defaultAddress(page: Page): string {
+  const fromRobot =
+    page.port === ROBOT_WEB_PORT && page.pathname.startsWith("/kodi");
+  return `${fromRobot ? page.hostname : "localhost"}:${DEFAULT_PORT}`;
+}
+
+/** A WebSocket address from "192.168.43.1", "host:port" or "ws://…", or null. */
+export function socketUrl(address: string): string | null {
+  const text = address.trim().replace(/\/+$/, "");
+  if (!text) return null;
+  const withScheme = /^wss?:\/\//i.test(text) ? text : `ws://${text}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (!url.hostname || url.username || url.pathname !== "/") return null;
+  const hasPort = /:\d+$/.test(withScheme);
+  return `${url.protocol}//${url.hostname}:${hasPort ? url.port || "80" : DEFAULT_PORT}`;
+}

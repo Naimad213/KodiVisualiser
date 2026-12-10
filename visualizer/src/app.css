@@ -1,0 +1,253 @@
+/*
+ * One hue ramp (278) supplies every neutral. Green is kept for what the live
+ * robot sends; indigo is the app and the plan.
+ */
+:root {
+  --ink: oklch(0.23 0.045 278);
+  --ink-soft: oklch(0.45 0.04 278);
+  --line: oklch(0.87 0.017 278);
+  --line-strong: oklch(0.68 0.03 278);
+  --ground: oklch(0.952 0.009 278);
+  --panel: oklch(0.992 0.003 278);
+
+  --bar: oklch(0.29 0.115 278);
+  --bar-raised: oklch(0.37 0.125 278);
+  --on-bar: oklch(0.98 0.008 278);
+  --on-bar-soft: oklch(0.83 0.05 278);
+
+  --accent: oklch(0.49 0.2 278);
+  --accent-hover: oklch(0.43 0.19 278);
+  --accent-soft: oklch(0.935 0.04 278);
+  --on-accent: oklch(0.99 0.005 278);
+
+  --live: oklch(0.65 0.17 152);
+  --live-ink: oklch(0.44 0.12 152);
+  --live-soft: oklch(0.94 0.055 152);
+  --warn: oklch(0.82 0.15 82);
+  --warn-ink: oklch(0.43 0.09 70);
+  --warn-soft: oklch(0.95 0.06 85);
+  --bad: oklch(0.53 0.2 27);
+  --bad-soft: oklch(0.94 0.035 27);
+
+  --radius: 6px;
+  --control: 2rem;
+
+  font-family: "Archivo Variable", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--ground);
+  color-scheme: light;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+fieldset {
+  border: 0;
+  min-width: 0;
+}
+
+h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+h3 {
+  font-size: 0.87rem;
+  font-weight: 650;
+}
+
+::selection {
+  background: oklch(0.82 0.1 278);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select {
+  height: var(--control);
+  min-width: 0;
+  padding: 0 0.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  caret-color: var(--accent);
+}
+
+input:disabled,
+select:disabled {
+  background: var(--ground);
+  color: var(--ink-soft);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+input::placeholder {
+  color: var(--ink-soft);
+}
+
+input[type="checkbox"] {
+  height: 1rem;
+  width: 1rem;
+  padding: 0;
+}
+
+.numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: var(--control);
+  padding: 0 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.btn:active:not(:disabled) {
+  background: oklch(0.89 0.06 278);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn.icon {
+  width: var(--control);
+  padding: 0;
+}
+
+.btn.quiet {
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+/* Controls that sit on the indigo bar. */
+.on-bar .btn {
+  background: var(--bar-raised);
+  border-color: transparent;
+  color: var(--on-bar);
+}
+
+.on-bar .btn:hover:not(:disabled) {
+  background: oklch(0.45 0.14 278);
+}
+
+.on-bar .btn.primary {
+  background: var(--on-bar);
+  color: var(--bar);
+}
+
+.on-bar .btn.primary:hover:not(:disabled) {
+  background: oklch(0.91 0.035 278);
+}
+
+.on-bar input,
+.on-bar select {
+  background: oklch(0.23 0.09 278);
+  border-color: oklch(0.55 0.09 278);
+  color: var(--on-bar);
+}
+
+.on-bar input::placeholder {
+  color: var(--on-bar-soft);
+}
+
+.on-bar :focus-visible {
+  outline-color: var(--on-bar);
+}
+
+.hint {
+  color: var(--ink-soft);
+  font-size: 0.87rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control: 2.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defaultAddress, socketUrl } from "../src/live/address";
+import { RobotConnection, type Socket } from "../src/live/connection.svelte";
+import type { ServerMessage } from "../src/protocol/messages";
+
+class FakeSocket implements Socket {
+  sent: Array<Record<string, unknown>> = [];
+  closed = false;
+  onopen: Socket["onopen"] = null;
+  onmessage: Socket["onmessage"] = null;
+  onclose: Socket["onclose"] = null;
+  onerror: Socket["onerror"] = null;
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.closed = true;
+  }
+  open() {
+    this.onopen?.({});
+  }
+  say(message: ServerMessage) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  drop() {
+    this.onclose?.({});
+  }
+}
+
+let sockets: FakeSocket[];
+let link: RobotConnection;
+let clock: number;
+
+const socket = () => sockets.at(-1)!;
+const tick = (ms: number) => {
+  clock += ms;
+  vi.advanceTimersByTime(ms);
+};
+
+const schema = (revision: number): ServerMessage => ({
+  type: "configSchema",
+  revision,
+  groups: [
+    {
+      id: "a.Drive",
+      name: "Drive",
+      fields: [{ id: "a.Drive/kP", path: ["kP"], type: "double", value: 1 }],
+    },
+  ],
+});
+
+function goLive(revision = 1) {
+  socket().open();
+  socket().say({ type: "hello", protocol: 1, server: "test", version: "1" });
+  socket().say(schema(revision));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sockets = [];
+  clock = 0;
+  link = new RobotConnection(
+    () => {
+      const next = new FakeSocket();
+      sockets.push(next);
+      return next;
+    },
+    () => clock,
+  );
+  link.connect("ws://robot:8030");
+});
+
+afterEach(() => link.disconnect());
+
+describe("connection", () => {
+  it("says hello, then reports live and measures latency", () => {
+    expect(link.state).toBe("connecting");
+    goLive();
+    expect(socket().sent[0]).toEqual({ type: "hello", protocol: 1 });
+    expect(link.state).toBe("live");
+    const ping = socket().sent.at(-1)!;
+    clock += 23;
+    socket().say({ type: "pong", t: ping.t as number });
+    expect(link.latencyMs).toBe(23);
+  });
+
+  it("retries with growing delays, capped at five seconds", () => {
+    for (const delay of [500, 1000, 2000, 4000, 5000, 5000]) {
+      const count = sockets.length;
+      socket().drop();
+      expect(link.state).toBe("waiting");
+      tick(delay - 1);
+      expect(sockets).toHaveLength(count);
+      tick(1);
+      expect(sockets).toHaveLength(count + 1);
+    }
+  });
+
+  it("gives up on a link that has gone quiet", () => {
+    goLive();
+    tick(6000);
+    expect(sockets[0].closed).toBe(true);
+    expect(link.state).not.toBe("live");
+  });
+
+  it("stops after a protocol mismatch", () => {
+    socket().open();
+    socket().say({ type: "error", code: "protocol_mismatch", message: "no" });
+    expect(link.state).toBe("mismatch");
+    tick(10_000);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it("shows a value as saved only when the robot confirms it", () => {
+    goLive();
+    expect(link.patch("a.Drive/kP", 2)).toBe(true);
+    const request = socket().sent.at(-1)!;
+    expect(request).toMatchObject({ type: "patchConfig", revision: 1, value: 2 });
+    expect(link.values.get("a.Drive/kP")).toBe(1);
+    expect(link.statuses.get("a.Drive/kP")).toMatchObject({ kind: "pending" });
+
+    socket().say({ type: "patchResult", requestId: request.requestId as number, id: "a.Drive/kP", ok: true, value: 2 });
+    expect(link.values.get("a.Drive/kP")).toBe(2);
+    expect(link.statuses.get("a.Drive/kP")).toEqual({ kind: "saved" });
+  });
+
+  it("keeps the old value and says why when the robot refuses", () => {
+    goLive();
+    link.patch("a.Drive/kP", 2);
+    const id = socket().sent.at(-1)!.requestId as number;
+    socket().say({ type: "patchResult", requestId: id, id: "a.Drive/kP", ok: false, error: { code: "out_of_range", message: "Too big." } });
+    expect(link.values.get("a.Drive/kP")).toBe(1);
+    expect(link.statuses.get("a.Drive/kP")).toEqual({ kind: "error", message: "Too big." });
+  });
+
+  it("waits for the newest of two edits to the same field", () => {
+    goLive();
+    link.patch("a.Drive/kP", 2);
+    const first = socket().sent.at(-1)!.requestId as number;
+    link.patch("a.Drive/kP", 3);
+    socket().say({ type: "patchResult", requestId: first, id: "a.Drive/kP", ok: true, value: 2 });
+    expect(link.statuses.get("a.Drive/kP")).toMatchObject({ kind: "pending" });
+  });
+
+  it("never resends an edit after reconnecting", () => {
+    goLive();
+    link.patch("a.Drive/kP", 2);
+    socket().drop();
+    expect(link.statuses.get("a.Drive/kP")).toMatchObject({ kind: "error" });
+    expect(link.patch("a.Drive/kP", 5)).toBe(false);
+    tick(500);
+    goLive(4);
+    expect(link.revision).toBe(4);
+    expect(link.statuses.size).toBe(0);
+    expect(socket().sent.map((m) => m.type)).not.toContain("patchConfig");
+  });
+
+  it("ignores values from another revision", () => {
+    goLive(3);
+    socket().say({ type: "configValues", revision: 2, values: [{ id: "a.Drive/kP", value: 9 }] });
+    expect(link.values.get("a.Drive/kP")).toBe(1);
+    socket().say({ type: "configValues", revision: 3, values: [{ id: "a.Drive/kP", value: 9 }] });
+    expect(link.values.get("a.Drive/kP")).toBe(9);
+  });
+
+  it("builds a trail only while the robot moves", () => {
+    goLive();
+    const at = (x: number, seq: number): ServerMessage => ({ type: "telemetry", seq, timeMs: seq, pose: { x, y: 0, heading: 0 }, entries: [] });
+    socket().say(at(0, 1));
+    socket().say(at(0.1, 2));
+    socket().say(at(2, 3));
+    expect(link.trail).toEqual([[0, 0], [2, 0]]);
+    expect(link.pose?.x).toBe(2);
+    socket().say(at(60, 4));
+    expect(link.trail).toEqual([[0, 0], [2, 0], null, [60, 0]]);
+    link.clearTrail();
+    expect(link.trail).toEqual([]);
+  });
+});
+
+describe("robot address", () => {
+  it("defaults to the page's robot, or this computer", () => {
+    expect(defaultAddress({ hostname: "192.168.43.1", port: "8080", pathname: "/kodi/" })).toBe("192.168.43.1:8030");
+    expect(defaultAddress({ hostname: "localhost", port: "5173", pathname: "/" })).toBe("localhost:8030");
+    expect(defaultAddress({ hostname: "10.1.2.3", port: "4173", pathname: "/" })).toBe("localhost:8030");
+  });
+
+  it("accepts what people type", () => {
+    expect(socketUrl("192.168.43.1")).toBe("ws://192.168.43.1:8030");
+    expect(socketUrl(" localhost:9000/ ")).toBe("ws://localhost:9000");
+    expect(socketUrl("ws://10.0.0.2:80")).toBe("ws://10.0.0.2:80");
+    expect(socketUrl("[::1]:8030")).toBe("ws://[::1]:8030");
+    expect(socketUrl("")).toBeNull();
+    expect(socketUrl("not an address")).toBeNull();
+    expect(socketUrl("host/path")).toBeNull();
+  });
+});

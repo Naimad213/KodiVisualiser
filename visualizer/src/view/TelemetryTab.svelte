@@ -1,0 +1,131 @@
+<script lang="ts">
+  import { useApp } from "./app.svelte";
+
+  const app = useApp();
+  const link = app.link;
+
+  let now = $state(performance.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = performance.now()), 500);
+    return () => clearInterval(timer);
+  });
+
+  const age = $derived(
+    link.lastTelemetry === null ? null : Math.max(0, Math.floor((now - link.lastTelemetry) / 1000)),
+  );
+  const fresh = $derived(link.state === "live" && age === 0);
+  const degrees = $derived(
+    link.pose ? ((((link.pose.heading * 180) / Math.PI) % 360) + 360) % 360 : null,
+  );
+</script>
+
+<section class="pose" class:stale={!fresh}>
+  <p class="status" role="status">
+    {#if age === null}
+      No telemetry yet
+    {:else if fresh}
+      Receiving from the robot
+    {:else if link.state !== "live"}
+      Disconnected. Last values received.
+    {:else}
+      Nothing for {age} s. Is an OpMode running?
+    {/if}
+  </p>
+  <dl>
+    <div><dt>X (in)</dt><dd>{link.pose ? link.pose.x.toFixed(1) : "–"}</dd></div>
+    <div><dt>Y (in)</dt><dd>{link.pose ? link.pose.y.toFixed(1) : "–"}</dd></div>
+    <div><dt>Heading (°)</dt><dd>{degrees === null ? "–" : degrees.toFixed(0)}</dd></div>
+  </dl>
+</section>
+
+{#if link.entries.length > 0}
+  <table>
+    <caption class="visually-hidden">Telemetry values</caption>
+    <tbody>
+      {#each link.entries as entry (entry.key)}
+        <tr>
+          <th scope="row">{entry.key}</th>
+          <td>{entry.value}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{:else}
+  <p class="empty hint">Values your code sends with <code>KodiVisualizer.put</code> show up here.</p>
+{/if}
+
+<style>
+  .pose {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.9rem;
+    background: var(--live-soft);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pose.stale {
+    background: var(--ground);
+  }
+
+  .status {
+    font-weight: 650;
+    color: var(--live-ink);
+  }
+
+  .stale .status {
+    color: var(--ink-soft);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.5rem;
+  }
+
+  dt {
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+  }
+
+  dd {
+    font-size: 2.4rem;
+    font-weight: 750;
+    font-stretch: 68%;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+  }
+
+  .stale dd {
+    color: var(--ink-soft);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.4rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--ink-soft);
+  }
+
+  td {
+    text-align: right;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-wrap;
+  }
+
+  .empty {
+    padding: 1.25rem 0.9rem;
+  }
+</style>
