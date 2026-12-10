@@ -1,0 +1,54 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = 'UTF-8'
+    // Java 8 is what FTC projects target; newer JDKs only warn that it is old.
+    options.compilerArgs << '-Xlint:-options'
+}
+
+sourceSets {
+    harness {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    harnessImplementation.extendsFrom implementation
+}
+
+dependencies {
+    // The FTC SDK's RobotCore already contains NanoHTTPD and Gson 2.8.0, so
+    // neither may reach a team's app a second time.
+    implementation('org.nanohttpd:nanohttpd-websocket:2.3.1') {
+        exclude group: 'org.nanohttpd', module: 'nanohttpd'
+    }
+    compileOnly 'org.nanohttpd:nanohttpd:2.3.1'
+    compileOnly 'com.google.code.gson:gson:2.8.0'
+
+    testImplementation 'org.nanohttpd:nanohttpd:2.3.1'
+    testImplementation 'com.google.code.gson:gson:2.8.0'
+    testImplementation 'junit:junit:4.13.2'
+
+    harnessImplementation 'org.nanohttpd:nanohttpd:2.3.1'
+    harnessImplementation 'com.google.code.gson:gson:2.8.0'
+}
+
+test {
+    systemProperty 'kodi.fixtures', rootProject.file('protocol/fixtures').absolutePath
+    inputs.dir rootProject.file('protocol/fixtures')
+}
+
+tasks.register('runHarness', JavaExec) {
+    description = 'Runs the real server on this computer with a simulated robot loop.'
+    group = 'application'
+    classpath = sourceSets.harness.runtimeClasspath
+    mainClass = 'com.kodivisualizer.harness.Harness'
+}

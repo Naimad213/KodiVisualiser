@@ -1,0 +1,284 @@
+package com.kodivisualizer.core;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.math.BigDecimal;
+import java.util.List;
+
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
+
+/**
+ * Protocol version 1, as defined in {@code visualizer/src/protocol/messages.ts}.
+ * Reading is strict; writing keeps {@code null} values.
+ */
+final class Messages {
+    static final int PROTOCOL_VERSION = 1;
+    private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
+    private static final BigDecimal MAX_SAFE = BigDecimal.valueOf(9007199254740991L);
+
+    private Messages() {
+    }
+
+    /** A message from the app that passed the checks. */
+    static final class Client {
+        final String type;
+        /** hello */
+        int protocol;
+        /** ping, echoed unchanged */
+        JsonElement t;
+        /** patchConfig */
+        long requestId;
+        long revision;
+        String id;
+        JsonElement value;
+
+        private Client(String type) {
+            this.type = type;
+        }
+    }
+
+    static final class Invalid extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        Invalid(String message) {
+            super(message);
+        }
+    }
+
+    static Client parse(String text) throws Invalid {
+        JsonObject raw = readObject(text);
+        JsonElement type = raw.get("type");
+        if (!isString(type)) {
+            throw new Invalid("type must be a string");
+        }
+        Client message = new Client(type.getAsString());
+        if (message.type.equals("hello")) {
+            long protocol = integer(raw, "protocol");
+            if (protocol < Integer.MIN_VALUE || protocol > Integer.MAX_VALUE) {
+                throw new Invalid("protocol is out of range");
+            }
+            message.protocol = (int) protocol;
+        } else if (message.type.equals("ping")) {
+            JsonElement t = raw.get("t");
+            if (!isNumber(t) || Double.isInfinite(t.getAsDouble()) || Double.isNaN(t.getAsDouble())) {
+                throw new Invalid("t must be a number");
+            }
+            message.t = t;
+        } else if (message.type.equals("patchConfig")) {
+            message.requestId = integer(raw, "requestId");
+            message.revision = integer(raw, "revision");
+            JsonElement id = raw.get("id");
+            if (!isString(id)) {
+                throw new Invalid("id must be a string");
+            }
+            message.id = id.getAsString();
+            message.value = raw.get("value");
+            if (message.value == null || !message.value.isJsonPrimitive()) {
+                throw new Invalid("value must be a boolean, number or string");
+            }
+        } else {
+            throw new Invalid("unknown message type");
+        }
+        return message;
+    }
+
+    private static JsonObject readObject(String text) throws Invalid {
+        try {
+            JsonReader reader = new JsonReader(new StringReader(text));
+            reader.setLenient(false);
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                throw new Invalid("message must be an object");
+            }
+            JsonElement element = GSON.getAdapter(JsonElement.class).read(reader);
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new Invalid("unexpected text after the message");
+            }
+            return element.getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            throw new Invalid("not valid JSON");
+        }
+    }
+
+    private static boolean isString(JsonElement element) {
+        return element != null && element.isJsonPrimitive()
+                && element.getAsJsonPrimitive().isString();
+    }
+
+    private static boolean isNumber(JsonElement element) {
+        return element != null && element.isJsonPrimitive()
+                && element.getAsJsonPrimitive().isNumber();
+    }
+
+    private static long integer(JsonObject raw, String name) throws Invalid {
+        JsonElement element = raw.get(name);
+        if (isNumber(element)) {
+            try {
+                BigDecimal number = new BigDecimal(element.getAsString());
+                if (number.abs().compareTo(MAX_SAFE) <= 0
+                        && (number.signum() == 0 || number.stripTrailingZeros().scale() <= 0)) {
+                    return number.longValue();
+                }
+            } catch (NumberFormatException e) {
+                // Reported below.
+            }
+        }
+        throw new Invalid(name + " must be a whole number");
+    }
+
+    private static JsonObject message(String type) {
+        JsonObject object = new JsonObject();
+        object.addProperty("type", type);
+        return object;
+    }
+
+    private static String text(JsonObject object) {
+        return GSON.toJson(object);
+    }
+
+    static String hello(String server, String version) {
+        JsonObject object = message("hello");
+        object.addProperty("protocol", PROTOCOL_VERSION);
+        object.addProperty("server", server);
+        object.addProperty("version", version);
+        return text(object);
+    }
+
+    static String pong(JsonElement t) {
+        JsonObject object = message("pong");
+        object.add("t", t);
+        return text(object);
+    }
+
+    static String configSchema(long revision, ConfigTree.Snapshot snapshot)
+            throws IllegalAccessException {
+        JsonArray groups = new JsonArray();
+        for (ConfigTree.Group group : snapshot.groups) {
+            JsonArray fields = new JsonArray();
+            for (ConfigTree.Leaf leaf : group.fields) {
+                JsonObject field = new JsonObject();
+                field.addProperty("id", leaf.id);
+                field.add("path", strings(leaf.path));
+                field.addProperty("type", leaf.type.wireName());
+                field.add("value", leaf.wire());
+                List<String> options = leaf.options();
+                if (options != null) {
+                    field.add("options", strings(options));
+                }
+                if (leaf.hasRange()) {
+                    field.addProperty("min", leaf.min);
+                    field.addProperty("max", leaf.max);
+                }
+                fields.add(field);
+            }
+            JsonObject item = new JsonObject();
+            item.addProperty("id", group.id);
+            item.addProperty("name", group.name);
+            item.add("fields", fields);
+            groups.add(item);
+        }
+        JsonObject object = message("configSchema");
+        object.addProperty("revision", revision);
+        object.add("groups", groups);
+        return text(object);
+    }
+
+    static String configValues(long revision, java.util.Map<String, JsonElement> changed) {
+        JsonArray values = new JsonArray();
+        for (java.util.Map.Entry<String, JsonElement> entry : changed.entrySet()) {
+            JsonObject item = new JsonObject();
+            item.addProperty("id", entry.getKey());
+            item.add("value", entry.getValue());
+            values.add(item);
+        }
+        JsonObject object = message("configValues");
+        object.addProperty("revision", revision);
+        object.add("values", values);
+        return text(object);
+    }
+
+    static String patchOk(long requestId, String id, JsonElement value) {
+        JsonObject object = message("patchResult");
+        object.addProperty("requestId", requestId);
+        object.addProperty("id", id);
+        object.addProperty("ok", true);
+        object.add("value", value);
+        return text(object);
+    }
+
+    static String patchError(long requestId, String id, ErrorCode code, String why) {
+        JsonObject error = new JsonObject();
+        error.addProperty("code", code.wireName());
+        error.addProperty("message", why);
+        JsonObject object = message("patchResult");
+        object.addProperty("requestId", requestId);
+        object.addProperty("id", id);
+        object.addProperty("ok", false);
+        object.add("error", error);
+        return text(object);
+    }
+
+    static String telemetry(TelemetryHub.Frame frame) {
+        JsonObject object = message("telemetry");
+        object.addProperty("seq", frame.seq);
+        object.addProperty("timeMs", frame.timeMs);
+        if (frame.pose != null) {
+            JsonObject pose = new JsonObject();
+            pose.addProperty("x", frame.pose[0]);
+            pose.addProperty("y", frame.pose[1]);
+            pose.addProperty("heading", frame.pose[2]);
+            object.add("pose", pose);
+        }
+        JsonArray entries = new JsonArray();
+        for (String[] entry : frame.entries) {
+            JsonObject item = new JsonObject();
+            item.addProperty("key", entry[0]);
+            item.addProperty("value", entry[1]);
+            entries.add(item);
+        }
+        object.add("entries", entries);
+        return text(object);
+    }
+
+    static String path(java.util.Map<String, double[][]> paths) {
+        JsonArray list = new JsonArray();
+        for (java.util.Map.Entry<String, double[][]> entry : paths.entrySet()) {
+            JsonArray points = new JsonArray();
+            for (double[] point : entry.getValue()) {
+                JsonArray pair = new JsonArray();
+                pair.add(new JsonPrimitive(point[0]));
+                pair.add(new JsonPrimitive(point[1]));
+                points.add(pair);
+            }
+            JsonObject item = new JsonObject();
+            item.addProperty("id", entry.getKey());
+            item.add("points", points);
+            list.add(item);
+        }
+        JsonObject object = message("path");
+        object.add("paths", list);
+        return text(object);
+    }
+
+    static String error(ErrorCode code, String why) {
+        JsonObject object = message("error");
+        object.addProperty("code", code.wireName());
+        object.addProperty("message", why);
+        return text(object);
+    }
+
+    private static JsonArray strings(List<String> values) {
+        JsonArray array = new JsonArray();
+        for (String value : values) {
+            array.add(new JsonPrimitive(value));
+        }
+        return array;
+    }
+}

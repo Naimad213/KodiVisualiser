@@ -1,0 +1,213 @@
+package com.kodivisualizer.core;
+
+import com.google.gson.JsonElement;
+import com.kodivisualizer.KodiVisualizer;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Protocol behaviour, independent of sockets: who has said hello, what they are
+ * told, and how a patch is applied. One lock orders the config walk, the
+ * revision, writes and everything queued for clients.
+ */
+final class Hub {
+    /** One connected app. Sending only queues; it never waits for the network. */
+    interface Client {
+        /** Queue a message that must arrive, in order. */
+        void send(String message);
+
+        /** Offer the newest telemetry, replacing one not yet sent. */
+        void telemetry(String message);
+
+        /** Send what is queued, then close. */
+        void finish();
+    }
+
+    private final ConfigTree tree;
+    private final TelemetryHub telemetry;
+    private final Log log;
+    private final Object lock = new Object();
+    private final Set<Client> ready = new LinkedHashSet<>();
+    private long revision;
+    private String signature;
+    private ConfigTree.Snapshot snapshot;
+    private Map<String, String> sentValues = new LinkedHashMap<>();
+    private long sentSeq;
+    private long sentPathVersion;
+
+    Hub(ConfigTree tree, TelemetryHub telemetry, Log log) {
+        this.tree = tree;
+        this.telemetry = telemetry;
+        this.log = log;
+    }
+
+    /** Handle one text frame from a client. */
+    void receive(Client client, String text) {
+        Messages.Client message;
+        try {
+            message = Messages.parse(text);
+        } catch (Messages.Invalid e) {
+            client.send(Messages.error(ErrorCode.BAD_MESSAGE, e.getMessage()));
+            return;
+        }
+        synchronized (lock) {
+            if (message.type.equals("hello")) {
+                hello(client, message.protocol);
+            } else if (ready.contains(client)) {
+                if (message.type.equals("ping")) {
+                    client.send(Messages.pong(message.t));
+                } else {
+                    patch(client, message);
+                }
+            }
+        }
+    }
+
+    void remove(Client client) {
+        synchronized (lock) {
+            ready.remove(client);
+        }
+    }
+
+    private void hello(Client client, int protocol) {
+        if (protocol != Messages.PROTOCOL_VERSION) {
+            client.send(Messages.error(ErrorCode.PROTOCOL_MISMATCH,
+                    "The robot speaks protocol " + Messages.PROTOCOL_VERSION + "."));
+            client.finish();
+            return;
+        }
+        // Settle pending changes first, so the schema and later diffs agree.
+        publishConfig();
+        ready.add(client);
+        client.send(Messages.hello("kodivisualizer", KodiVisualizer.VERSION));
+        try {
+            client.send(Messages.configSchema(revision, snapshot));
+        } catch (IllegalAccessException e) {
+            log.warn("cannot read config values: " + e);
+        }
+        client.send(Messages.path(telemetry.paths()));
+    }
+
+    /** Walk the config again and tell clients what changed. */
+    void publishConfig() {
+        synchronized (lock) {
+            // Pairs with update(): see what robot code wrote before it.
+            long unused = Fence.robot;
+            ConfigTree.Snapshot next = tree.walk();
+            Map<String, String> values = new LinkedHashMap<>();
+            Map<String, JsonElement> changed = new LinkedHashMap<>();
+            for (ConfigTree.Leaf leaf : next.leaves.values()) {
+                try {
+                    JsonElement value = leaf.wire();
+                    String text = value.toString();
+                    values.put(leaf.id, text);
+                    if (!text.equals(sentValues.get(leaf.id))) {
+                        changed.put(leaf.id, value);
+                    }
+                } catch (IllegalAccessException | RuntimeException e) {
+                    log.warn("cannot read " + leaf.id + ": " + e);
+                }
+            }
+            String nextSignature = next.signature();
+            snapshot = next;
+            sentValues = values;
+            try {
+                if (!nextSignature.equals(signature)) {
+                    signature = nextSignature;
+                    revision++;
+                    broadcast(Messages.configSchema(revision, next));
+                } else if (!changed.isEmpty()) {
+                    broadcast(Messages.configValues(revision, changed));
+                }
+            } catch (IllegalAccessException e) {
+                log.warn("cannot read config values: " + e);
+            }
+        }
+    }
+
+    /** Send telemetry and paths that changed since the last call. */
+    void publishTelemetry() {
+        synchronized (lock) {
+            long version = telemetry.pathVersion();
+            if (version != sentPathVersion) {
+                sentPathVersion = version;
+                broadcast(Messages.path(telemetry.paths()));
+            }
+            TelemetryHub.Frame frame = telemetry.latest();
+            if (frame != null && frame.seq != sentSeq) {
+                sentSeq = frame.seq;
+                String message = Messages.telemetry(frame);
+                for (Client client : ready) {
+                    client.telemetry(message);
+                }
+            }
+        }
+    }
+
+    private void broadcast(String message) {
+        for (Client client : ready) {
+            client.send(message);
+        }
+    }
+
+    private void patch(Client client, Messages.Client message) {
+        String reply;
+        try {
+            reply = Messages.patchOk(message.requestId, message.id, apply(message));
+        } catch (Rejected e) {
+            reply = Messages.patchError(message.requestId, message.id, e.code, e.getMessage());
+        } catch (IllegalAccessException | RuntimeException e) {
+            log.warn("could not set " + message.id + ": " + e);
+            reply = Messages.patchError(message.requestId, message.id, ErrorCode.APPLY_FAILED,
+                    "The robot could not set this value.");
+        }
+        client.send(reply);
+        publishConfig();
+    }
+
+    private JsonElement apply(Messages.Client message) throws Rejected, IllegalAccessException {
+        // Robot code may have replaced something since the last walk.
+        publishConfig();
+        if (message.revision != revision) {
+            throw new Rejected(ErrorCode.STALE_SCHEMA, "The config list changed. Try again.");
+        }
+        ConfigTree.Leaf leaf = snapshot.leaves.get(message.id);
+        if (leaf == null) {
+            throw new Rejected(ErrorCode.UNKNOWN_FIELD, "No such field.");
+        }
+        Object next = Values.fromWire(leaf.type, leaf.target, leaf.min, leaf.max, message.value);
+        Object previous = leaf.read();
+        leaf.write(next);
+        // Pairs with update(): robot code sees the write after its next call.
+        Fence.patched++;
+        beforeVerify();
+
+        // Robot code takes no lock. Look the id up again from the static field:
+        // if an object on the way was replaced, the write went somewhere stale.
+        ConfigTree.Leaf current = tree.walk().leaves.get(message.id);
+        if (current == null || !current.sameObjects(leaf)) {
+            if (same(leaf.read(), next)) {
+                leaf.write(previous);
+                Fence.patched++;
+            }
+            throw new Rejected(ErrorCode.APPLY_FAILED, "Replaced while writing. Try again.");
+        }
+        return current.wire();
+    }
+
+    /** A test replaces an object here, between the write and the check. */
+    Runnable afterWrite;
+
+    private void beforeVerify() {
+        if (afterWrite != null) {
+            afterWrite.run();
+        }
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
+    }
+}

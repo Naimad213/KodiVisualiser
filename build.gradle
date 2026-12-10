@@ -1,0 +1,4 @@
+subprojects {
+    group = 'io.github.naimad213'
+    version = '0.1.0'
+}

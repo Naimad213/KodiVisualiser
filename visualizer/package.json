@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "mock": "tsx mock/server.ts",
+    "check:robot": "tsx mock/check-robot.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p test/tsconfig.json",
     "test": "vitest run"
   },

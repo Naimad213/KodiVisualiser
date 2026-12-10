@@ -1,0 +1,230 @@
+package com.kodivisualizer.core;
+
+import com.kodivisualizer.Config;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+/** The real server over real sockets. */
+public class ServerTest {
+    @Config
+    public static class Big {
+        public static String first = "";
+    }
+
+    /** Just enough of a WebSocket client to talk to the server. */
+    static final class Client implements Closeable {
+        final Socket socket;
+        final String status;
+        private final DataInputStream in;
+        private final OutputStream out;
+
+        Client(int port, String origin, int receiveBuffer) throws IOException {
+            socket = new Socket();
+            if (receiveBuffer > 0) {
+                socket.setReceiveBufferSize(receiveBuffer);
+            }
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 3000);
+            socket.setSoTimeout(5000);
+            in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
+            out = socket.getOutputStream();
+            String request = "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\n"
+                    + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                    + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+                    + "Sec-WebSocket-Version: 13\r\n"
+                    + (origin == null ? "" : "Origin: " + origin + "\r\n") + "\r\n";
+            out.write(request.getBytes(StandardCharsets.US_ASCII));
+            status = line();
+            while (!line().isEmpty()) {
+                // Skip the headers.
+            }
+        }
+
+        private String line() throws IOException {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            int next;
+            while ((next = in.read()) >= 0 && next != '\n') {
+                if (next != '\r') {
+                    text.write(next);
+                }
+            }
+            return text.toString("US-ASCII");
+        }
+
+        void send(String text) throws IOException {
+            byte[] payload = text.getBytes(StandardCharsets.UTF_8);
+            ByteArrayOutputStream frame = new ByteArrayOutputStream();
+            frame.write(0x81);
+            if (payload.length < 126) {
+                frame.write(0x80 | payload.length);
+            } else if (payload.length < 65536) {
+                frame.write(0x80 | 126);
+                frame.write(payload.length >> 8);
+                frame.write(payload.length & 0xff);
+            } else {
+                frame.write(0x80 | 127);
+                for (int shift = 56; shift >= 0; shift -= 8) {
+                    frame.write((int) ((long) payload.length >> shift) & 0xff);
+                }
+            }
+            // A zero mask leaves the payload as it is.
+            frame.write(new byte[4]);
+            frame.write(payload);
+            out.write(frame.toByteArray());
+            out.flush();
+        }
+
+        /** The next text message, or null once the server closes. */
+        String read() throws IOException {
+            int first = in.read();
+            if (first < 0 || (first & 0x0f) == 8) {
+                return null;
+            }
+            long length = in.read() & 0x7f;
+            if (length == 126) {
+                length = in.readUnsignedShort();
+            } else if (length == 127) {
+                length = in.readLong();
+            }
+            byte[] payload = new byte[(int) length];
+            in.readFully(payload);
+            return new String(payload, StandardCharsets.UTF_8);
+        }
+
+        String readType(String type) throws IOException {
+            String message;
+            while ((message = read()) != null) {
+                if (message.startsWith("{\"type\":\"" + type + "\"")) {
+                    return message;
+                }
+            }
+            throw new AssertionError("closed before " + type);
+        }
+
+        @Override
+        public void close() throws IOException {
+            socket.close();
+        }
+    }
+
+    private final TelemetryHub telemetry = new TelemetryHub();
+    private RobotServer server;
+    private int port;
+
+    @Before
+    public void start() throws IOException {
+        Big.first = "";
+        ConfigTree tree = new ConfigTree(Log.STDERR);
+        tree.setClasses(Arrays.<Class<?>>asList(Big.class));
+        server = new RobotServer(0, new Hub(tree, telemetry, Log.STDERR), Log.STDERR);
+        server.open();
+        port = server.getListeningPort();
+    }
+
+    @After
+    public void stop() {
+        server.close();
+    }
+
+    private Client hello(String origin) throws IOException {
+        Client client = new Client(port, origin, 0);
+        assertTrue(client.status, client.status.contains("101"));
+        client.send("{\"type\":\"hello\",\"protocol\":1}");
+        client.readType("path");
+        return client;
+    }
+
+    @Test
+    public void speaksTheProtocol() throws Exception {
+        try (Client client = hello("http://localhost:5173")) {
+            client.send("{\"type\":\"ping\",\"t\":5}");
+            assertEquals("{\"type\":\"pong\",\"t\":5}", client.readType("pong"));
+            telemetry.pose(1, 2, 3);
+            telemetry.update();
+            assertTrue(client.readType("telemetry").contains("\"pose\""));
+        }
+    }
+
+    @Test
+    public void refusesAForeignPage() throws Exception {
+        try (Client client = new Client(port, "https://example.com", 0)) {
+            assertTrue(client.status, client.status.contains("403"));
+        }
+    }
+
+    @Test
+    public void cutsAClientThatSendsTooMuch() throws Exception {
+        try (Client client = hello(null)) {
+            char[] huge = new char[70_000];
+            Arrays.fill(huge, 'x');
+            try {
+                client.send("{\"type\":\"ping\",\"t\":1,\"pad\":\"" + new String(huge) + "\"}");
+                String message;
+                while ((message = client.read()) != null) {
+                    assertTrue("answered a frame over the limit", !message.contains("pong"));
+                }
+            } catch (SocketTimeoutException open) {
+                fail("the connection stayed open");
+            } catch (IOException closed) {
+                // A reset is as good as a close.
+            }
+        }
+    }
+
+    @Test(timeout = 60_000)
+    public void aClientThatStopsReadingIsDroppedAndSlowsNobody() throws Exception {
+        try (Client stuck = new Client(port, null, 4096); Client reader = hello(null)) {
+            stuck.send("{\"type\":\"hello\",\"protocol\":1}");
+            char[] filler = new char[200_000];
+            long slowest = 0;
+            // Each change queues a large message for both clients.
+            for (int i = 0; i < 40; i++) {
+                Arrays.fill(filler, (char) ('a' + i % 26));
+                Big.first = new String(filler);
+                long before = System.nanoTime();
+                telemetry.put("i", i);
+                telemetry.update();
+                slowest = Math.max(slowest, System.nanoTime() - before);
+                assertTrue(reader.readType("configValues").contains("first"));
+            }
+            assertTrue("update() waited " + slowest / 1_000_000 + " ms", slowest < 200_000_000);
+
+            // The stuck client's write times out and its socket is cut.
+            Thread.sleep(6500);
+            long drained = 0;
+            byte[] buffer = new byte[65536];
+            InputStream raw = stuck.socket.getInputStream();
+            try {
+                int read;
+                while ((read = raw.read(buffer)) >= 0) {
+                    drained += read;
+                }
+            } catch (SocketTimeoutException e) {
+                fail("still connected after " + drained + " bytes");
+            } catch (IOException closed) {
+                // Reset.
+            }
+            assertTrue("the stuck client got everything", drained < 40L * 200_000);
+            reader.send("{\"type\":\"ping\",\"t\":9}");
+            assertTrue(reader.readType("pong").contains("9"));
+        }
+    }
+}
