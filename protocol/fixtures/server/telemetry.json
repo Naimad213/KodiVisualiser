@@ -1,0 +1,20 @@
+{
+  "type": "telemetry",
+  "seq": 41,
+  "timeMs": 2050,
+  "pose": {
+    "x": 56.5,
+    "y": 8.25,
+    "heading": 1.5707963267948966
+  },
+  "entries": [
+    {
+      "key": "state",
+      "value": "driving"
+    },
+    {
+      "key": "battery",
+      "value": "12.6"
+    }
+  ]
+}

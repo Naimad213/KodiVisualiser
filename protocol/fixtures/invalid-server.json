@@ -1,0 +1,34 @@
+[
+  {
+    "name": "not json",
+    "frame": "nope"
+  },
+  {
+    "name": "unknown type",
+    "frame": "{\"type\":\"reboot\"}"
+  },
+  {
+    "name": "bad field type",
+    "frame": "{\"type\":\"configSchema\",\"revision\":1,\"groups\":[{\"id\":\"a\",\"name\":\"a\",\"fields\":[{\"id\":\"f\",\"path\":[\"f\"],\"type\":\"char\",\"value\":\"x\"}]}]}"
+  },
+  {
+    "name": "pose with null",
+    "frame": "{\"type\":\"telemetry\",\"seq\":1,\"timeMs\":1,\"pose\":{\"x\":null,\"y\":0,\"heading\":0},\"entries\":[]}"
+  },
+  {
+    "name": "numeric telemetry value",
+    "frame": "{\"type\":\"telemetry\",\"seq\":1,\"timeMs\":1,\"entries\":[{\"key\":\"a\",\"value\":1}]}"
+  },
+  {
+    "name": "short path point",
+    "frame": "{\"type\":\"path\",\"paths\":[{\"id\":\"a\",\"points\":[[1]]}]}"
+  },
+  {
+    "name": "unknown error code",
+    "frame": "{\"type\":\"error\",\"code\":\"oops\",\"message\":\"x\"}"
+  },
+  {
+    "name": "failed patch without error",
+    "frame": "{\"type\":\"patchResult\",\"requestId\":1,\"id\":\"a\",\"ok\":false}"
+  }
+]

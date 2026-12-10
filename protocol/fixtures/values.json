@@ -1,0 +1,333 @@
+[
+  {
+    "field": {
+      "type": "boolean"
+    },
+    "input": true,
+    "ok": true,
+    "value": true
+  },
+  {
+    "field": {
+      "type": "boolean"
+    },
+    "input": false,
+    "ok": true,
+    "value": false
+  },
+  {
+    "field": {
+      "type": "boolean"
+    },
+    "input": "true",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "boolean"
+    },
+    "input": 1,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": 0,
+    "ok": true,
+    "value": 0
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": -2147483648,
+    "ok": true,
+    "value": -2147483648
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": 2147483647,
+    "ok": true,
+    "value": 2147483647
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": 2147483648,
+    "ok": false,
+    "code": "out_of_range"
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": 1.5,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "int"
+    },
+    "input": "1",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "int",
+      "min": -128,
+      "max": 127
+    },
+    "input": 127,
+    "ok": true,
+    "value": 127
+  },
+  {
+    "field": {
+      "type": "int",
+      "min": -128,
+      "max": 127
+    },
+    "input": 128,
+    "ok": false,
+    "code": "out_of_range"
+  },
+  {
+    "field": {
+      "type": "int",
+      "min": -128,
+      "max": 127
+    },
+    "input": -129,
+    "ok": false,
+    "code": "out_of_range"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": "9223372036854775807",
+    "ok": true,
+    "value": "9223372036854775807"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": "-9223372036854775808",
+    "ok": true,
+    "value": "-9223372036854775808"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": "007",
+    "ok": true,
+    "value": "7"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": "9223372036854775808",
+    "ok": false,
+    "code": "out_of_range"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": 5,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": "1.5",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "long"
+    },
+    "input": " 5",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "float"
+    },
+    "input": 0.1,
+    "ok": true,
+    "value": 0.1
+  },
+  {
+    "field": {
+      "type": "float"
+    },
+    "input": 3.14159265358979,
+    "ok": true,
+    "value": 3.1415927
+  },
+  {
+    "field": {
+      "type": "float"
+    },
+    "input": "NaN",
+    "ok": true,
+    "value": "NaN"
+  },
+  {
+    "field": {
+      "type": "float"
+    },
+    "input": 1e+39,
+    "ok": false,
+    "code": "out_of_range"
+  },
+  {
+    "field": {
+      "type": "float"
+    },
+    "input": "1",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": 0.1,
+    "ok": true,
+    "value": 0.1
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": -2.5,
+    "ok": true,
+    "value": -2.5
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": "Infinity",
+    "ok": true,
+    "value": "Infinity"
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": "-Infinity",
+    "ok": true,
+    "value": "-Infinity"
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": "NaN",
+    "ok": true,
+    "value": "NaN"
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": "nan",
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "double"
+    },
+    "input": true,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "string"
+    },
+    "input": "",
+    "ok": true,
+    "value": ""
+  },
+  {
+    "field": {
+      "type": "string"
+    },
+    "input": "left bucket",
+    "ok": true,
+    "value": "left bucket"
+  },
+  {
+    "field": {
+      "type": "string"
+    },
+    "input": 5,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "string"
+    },
+    "input": false,
+    "ok": false,
+    "code": "bad_type"
+  },
+  {
+    "field": {
+      "type": "enum",
+      "options": [
+        "SLOW",
+        "FAST"
+      ]
+    },
+    "input": "SLOW",
+    "ok": true,
+    "value": "SLOW"
+  },
+  {
+    "field": {
+      "type": "enum",
+      "options": [
+        "SLOW",
+        "FAST"
+      ]
+    },
+    "input": "slow",
+    "ok": false,
+    "code": "bad_option"
+  },
+  {
+    "field": {
+      "type": "enum",
+      "options": [
+        "SLOW",
+        "FAST"
+      ]
+    },
+    "input": 2,
+    "ok": false,
+    "code": "bad_type"
+  },
+  { "field": { "type": "double" }, "input": 1e400, "ok": false, "code": "out_of_range" }
+]

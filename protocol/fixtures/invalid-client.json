@@ -1,0 +1,50 @@
+[
+  {
+    "name": "not json",
+    "frame": "{"
+  },
+  {
+    "name": "not an object",
+    "frame": "[1]"
+  },
+  {
+    "name": "no type",
+    "frame": "{\"protocol\":1}"
+  },
+  {
+    "name": "unknown type",
+    "frame": "{\"type\":\"reboot\"}"
+  },
+  {
+    "name": "hello without protocol",
+    "frame": "{\"type\":\"hello\"}"
+  },
+  {
+    "name": "protocol as text",
+    "frame": "{\"type\":\"hello\",\"protocol\":\"1\"}"
+  },
+  {
+    "name": "fractional protocol",
+    "frame": "{\"type\":\"hello\",\"protocol\":1.5}"
+  },
+  {
+    "name": "ping without time",
+    "frame": "{\"type\":\"ping\"}"
+  },
+  {
+    "name": "patch without revision",
+    "frame": "{\"type\":\"patchConfig\",\"requestId\":1,\"id\":\"a\",\"value\":1}"
+  },
+  {
+    "name": "patch with null",
+    "frame": "{\"type\":\"patchConfig\",\"requestId\":1,\"revision\":1,\"id\":\"a\",\"value\":null}"
+  },
+  {
+    "name": "patch with object",
+    "frame": "{\"type\":\"patchConfig\",\"requestId\":1,\"revision\":1,\"id\":\"a\",\"value\":{}}"
+  },
+  {
+    "name": "patch with numeric id",
+    "frame": "{\"type\":\"patchConfig\",\"requestId\":1,\"revision\":1,\"id\":5,\"value\":1}"
+  }
+]

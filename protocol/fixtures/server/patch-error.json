@@ -1,0 +1,10 @@
+{
+  "type": "patchResult",
+  "requestId": 8,
+  "id": "com.example.Drive/gear",
+  "ok": false,
+  "error": {
+    "code": "out_of_range",
+    "message": "Must be from -128 to 127."
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "type": "configSchema",
+  "revision": 3,
+  "groups": [
+    {
+      "id": "com.example.Drive",
+      "name": "Drive",
+      "fields": [
+        {
+          "id": "com.example.Drive/enabled",
+          "path": [
+            "enabled"
+          ],
+          "type": "boolean",
+          "value": true
+        },
+        {
+          "id": "com.example.Drive/gear",
+          "path": [
+            "gear"
+          ],
+          "type": "int",
+          "value": 2,
+          "min": -128,
+          "max": 127
+        },
+        {
+          "id": "com.example.Drive/ticks",
+          "path": [
+            "ticks"
+          ],
+          "type": "long",
+          "value": "9007199254740993"
+        },
+        {
+          "id": "com.example.Drive/kF",
+          "path": [
+            "kF"
+          ],
+          "type": "float",
+          "value": 0.1
+        },
+        {
+          "id": "com.example.Drive/kP",
+          "path": [
+            "PID",
+            "kP"
+          ],
+          "type": "double",
+          "value": 0.125
+        },
+        {
+          "id": "com.example.Drive/limit",
+          "path": [
+            "limit"
+          ],
+          "type": "double",
+          "value": "Infinity"
+        },
+        {
+          "id": "com.example.Drive/label",
+          "path": [
+            "label"
+          ],
+          "type": "string",
+          "value": null
+        },
+        {
+          "id": "com.example.Drive/mode",
+          "path": [
+            "mode"
+          ],
+          "type": "enum",
+          "value": "FAST",
+          "options": [
+            "SLOW",
+            "FAST"
+          ]
+        }
+      ]
+    }
+  ]
+}
