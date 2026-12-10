@@ -32,9 +32,9 @@ public class KodiSample extends LinearOpMode {
             follower.update();
 
             if (showPose) {
-                // Pedro's coordinates are the ones KodiVisualizer draws.
+                // Pedro works in inches; KodiVisualizer draws in millimeters.
                 Pose pose = follower.pose();
-                KodiVisualizer.pose(pose.x(), pose.y(), pose.heading());
+                KodiVisualizer.pose(pose.x() * 25.4, pose.y() * 25.4, pose.heading());
             }
             KodiVisualizer.put("drive scale", driveScale);
             KodiVisualizer.put("forward stick", -gamepad1.left_stick_y * driveScale);

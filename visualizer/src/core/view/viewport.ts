@@ -1,8 +1,8 @@
 import { FIELD_SIZE } from "../config/defaults";
 
-/** Converts field inches to screen pixels along one axis, and back. */
+/** Converts field millimeters to screen pixels along one axis, and back. */
 export interface Axis {
-  (inches: number): number;
+  (millimeters: number): number;
   invert(pixels: number): number;
 }
 
@@ -15,10 +15,10 @@ export interface Viewport {
 
 export function createViewport(size: number): Viewport {
   const scale = size / FIELD_SIZE;
-  const x: Axis = Object.assign((inches: number) => inches * scale, {
+  const x: Axis = Object.assign((mm: number) => mm * scale, {
     invert: (pixels: number) => pixels / scale,
   });
-  const y: Axis = Object.assign((inches: number) => size - inches * scale, {
+  const y: Axis = Object.assign((mm: number) => size - mm * scale, {
     invert: (pixels: number) => (size - pixels) / scale,
   });
   return { size, x, y };

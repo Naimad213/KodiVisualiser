@@ -30,9 +30,9 @@ export interface DriveModel {
   speed: number;
   /** Degrees per second. */
   turnSpeed: number;
-  /** Inches along the heading. */
+  /** Millimeters along the heading. */
   length: number;
-  /** Inches side to side. */
+  /** Millimeters side to side. */
   width: number;
 }
 
@@ -60,8 +60,8 @@ export const TUNED: Readonly<PursuitParams> = {
 export const DEFAULT_DRIVE: Readonly<DriveModel> = {
   speed: 1200,
   turnSpeed: 400,
-  length: 16,
-  width: 16,
+  length: 406,
+  width: 406,
 };
 
 /** The values that must be above 0 before the follower will move. */

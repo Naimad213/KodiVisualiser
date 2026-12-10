@@ -10,7 +10,7 @@
 
   const app = useApp();
   const { project, link, playback } = app;
-  /** One user unit is one inch; y points up. */
+  /** One user unit is one millimeter; y points up. */
   const view = createViewport(FIELD_SIZE);
   const image = FIELD_IMAGE_OVERHANG * 2 + FIELD_SIZE;
 
@@ -76,14 +76,11 @@
     );
   }
 
-  const tenths = ({ x, y }: BasePoint) => ({
-    x: Math.round(x * 10) / 10,
-    y: Math.round(y * 10) / 10,
-  });
+  const whole = ({ x, y }: BasePoint) => ({ x: Math.round(x), y: Math.round(y) });
 
   function moved(target: "start" | number, point: BasePoint) {
     return target === "start"
-      ? (doc: PathDoc) => ({ ...doc, start: { ...doc.start, ...tenths(point) } })
+      ? (doc: PathDoc) => ({ ...doc, start: { ...doc.start, ...whole(point) } })
       : app.editWaypoint(target, app.local(point));
   }
 
@@ -106,7 +103,7 @@
   }
 
   function nudge(event: KeyboardEvent, target: "start" | number, from: BasePoint) {
-    const step = event.shiftKey ? 0.1 : 1;
+    const step = event.shiftKey ? 1 : 10;
     const move: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
       ArrowRight: [step, 0],
@@ -128,7 +125,7 @@
     project.apply(moved(target, next), { coalesce: `nudge-${target}` });
   }
 
-  const at = (p: BasePoint) => `${p.x.toFixed(1)}, ${p.y.toFixed(1)}`;
+  const at = (p: BasePoint) => `${p.x.toFixed(0)}, ${p.y.toFixed(0)}`;
   /** SVG turns clockwise; field headings turn counterclockwise. */
   const turn = (heading: number) => `rotate(${-heading})`;
 </script>
@@ -188,18 +185,18 @@
       {/if}
 
       <g class="ghost" transform="translate({ghost.x} {ghost.y}) {turn(ghost.heading)}">
-        <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="1.5" />
+        <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="38" />
         <path d="M 0 0 H {robot.length / 2}" />
       </g>
       {#if stop && playback.seconds > 0}
-        <circle class="stop" cx={stop.x} cy={stop.y} r="2" />
+        <circle class="stop" cx={stop.x} cy={stop.y} r="50" />
       {/if}
 
       {#if link.pose}
         {@const pose = screen(link.pose)}
         <g class="live" class:stale transform="translate({pose.x} {pose.y}) {turn((link.pose.heading * 180) / Math.PI)}">
-          <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="1.5" />
-          <path d="M {robot.length / 2 - 4} {-3.5} L {robot.length / 2} 0 L {robot.length / 2 - 4} 3.5 Z" />
+          <rect x={-robot.length / 2} y={-robot.width / 2} width={robot.length} height={robot.width} rx="38" />
+          <path d="M {robot.length / 2 - 100} {-90} L {robot.length / 2} 0 L {robot.length / 2 - 100} 90 Z" />
         </g>
       {/if}
 
@@ -214,9 +211,9 @@
           onkeydown={(e) => nudge(e, "start", start)}
           ondblclick={(e) => e.stopPropagation()}
         >
-          <circle class="hit" r="3.6" />
-          <path class="facing" d="M 0 0 H 5.5" transform={turn(start.heading)} />
-          <rect x="-2.1" y="-2.1" width="4.2" height="4.2" rx="0.6" />
+          <circle class="hit" r="92" />
+          <path class="facing" d="M 0 0 H 140" transform={turn(start.heading)} />
+          <rect x="-54" y="-54" width="108" height="108" rx="15" />
         </g>
       {/each}
 
@@ -235,12 +232,12 @@
           onfocus={() => app.select(index)}
           ondblclick={(e) => e.stopPropagation()}
         >
-          <circle class="hit" r="3.6" />
+          <circle class="hit" r="92" />
           {#if heading !== null && heading !== undefined}
-            <path class="facing" d="M 0 0 H 5.5" transform={turn(start.heading + heading)} />
+            <path class="facing" d="M 0 0 H 140" transform={turn(start.heading + heading)} />
           {/if}
-          <circle class="dot" r="2.5" />
-          <text dy="0.05">{index + 1}</text>
+          <circle class="dot" r="64" />
+          <text dy="2">{index + 1}</text>
         </g>
       {/each}
     </svg>
@@ -418,7 +415,7 @@
 
   .point.end text {
     fill: var(--ink);
-    font-size: 2.9px;
+    font-size: 74px;
     font-weight: 750;
     font-variant-numeric: tabular-nums;
     text-anchor: middle;

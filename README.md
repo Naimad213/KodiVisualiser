@@ -38,13 +38,13 @@ public class DriveTuning {
 
 ```java
 Point p = robot.pose();                       // KodiPursuit: mm and degrees
-KodiVisualizer.poseMm(p.x, p.y, p.theta);
+KodiVisualizer.poseFromStart(p.x, p.y, p.theta);
 KodiVisualizer.put("lift", lift.position());
 KodiVisualizer.update();                      // once per loop
 ```
 
 Call `KodiVisualizer.startAt(x, y, heading)` once, with where the robot starts on
-the field in inches and degrees. With another follower, send field coordinates
+the field in millimeters and degrees. With another follower, send field coordinates
 instead: `KodiVisualizer.pose(x, y, headingRadians)`.
 
 Deploy, join the robot's Wi-Fi and open `http://192.168.43.1:8080/kodi`. A complete
@@ -53,7 +53,7 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
 ## What you can do in the app
 
 * Watch the robot, the trail it has driven and any path your code sends with
-  `KodiVisualizer.path` or `pathMm`.
+  `KodiVisualizer.path` or `pathFromStart`.
 * Edit booleans, numbers, strings and enums, including fields inside objects and
   arrays. A value shows as saved only after the robot confirms it.
 * Place `goTo` waypoints and watch how the pursuit follower drives them, with its

@@ -7,8 +7,7 @@ import com.kodivisualizer.core.StartFrame;
  * What robot code calls. Every method is safe from any thread and none of them
  * waits for the network.
  *
- * <p>Field coordinates are those of Pedro Pathing: inches from the bottom left
- * corner, heading in radians, counterclockwise from +x.
+ * <p>Field coordinates are millimeters from the bottom left corner, heading in radians, counterclockwise from +x.
  *
  * <pre>{@code
  * follower.update();
@@ -32,25 +31,25 @@ public final class KodiVisualizer {
 
     /**
      * For a follower that works in millimeters from where it started, such as
-     * KodiPursuit: where that start is on the field, in inches, and which way the
+     * KodiPursuit: where that start is on the field, in millimeters, and which way the
      * robot faces there, in degrees counterclockwise from +x.
      */
-    public static void startAt(double xInches, double yInches, double headingDegrees) {
-        frame = new StartFrame(xInches, yInches, headingDegrees);
+    public static void startAt(double xMm, double yMm, double headingDegrees) {
+        frame = new StartFrame(xMm, yMm, headingDegrees);
     }
 
     /**
      * Where the robot is in that start frame: millimeters to the right and
      * forward of the start, and degrees counterclockwise from the start heading.
      */
-    public static void poseMm(double xMm, double yMm, double headingDegrees) {
+    public static void poseFromStart(double xMm, double yMm, double headingDegrees) {
         StartFrame current = frame;
         double[] field = current.toField(xMm, yMm);
         pose(field[0], field[1], Math.toRadians(current.heading(headingDegrees)));
     }
 
     /** {@link #path} for points in millimeters in the start frame. */
-    public static void pathMm(String id, double[][] points) {
+    public static void pathFromStart(String id, double[][] points) {
         if (points == null) {
             return;
         }

@@ -14,8 +14,8 @@ public class DriveConfig {
     }
 
     public static boolean running = true;
-    public static double speed = 30;
-    public static double radius = 40;
+    public static double speed = 750;
+    public static double radius = 1000;
     public static Direction direction = Direction.FORWARD;
     public static Pid pid = new Pid();
     public static float kStatic = 0.08f;

@@ -39,7 +39,7 @@ often bright and uneven (inferred). The robot may disconnect at any moment.
 - Svelte 5, TypeScript, Vite. Everything the page needs is bundled; nothing is
   fetched from the internet.
 - Laptop and tablet widths. Phone layouts are not supported.
-- BIOBUZZ field only. Field coordinates are inches from the bottom-left corner,
+- BIOBUZZ field only. Field coordinates are millimeters from the bottom-left corner,
   counterclockwise from +x. Waypoints are millimeters from the start pose, as
   passed to `goTo`.
 - Path files are `.kodi.json`. Keys the app does not know are kept.

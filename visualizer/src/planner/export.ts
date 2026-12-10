@@ -35,7 +35,7 @@ export function exportJava(doc: PathDoc, withTuning: boolean): string {
 
   const { x, y, heading } = doc.start;
   lines.push(
-    "// Where the robot starts on the field, for KodiVisualizer: inches and degrees.",
+    "// Where the robot starts on the field, for KodiVisualizer: millimeters and degrees.",
     `KodiVisualizer.startAt(${[x, y, heading].map(number).join(", ")});`,
     "",
   );

@@ -184,12 +184,12 @@ describe("connection", () => {
     goLive();
     const at = (x: number, seq: number): ServerMessage => ({ type: "telemetry", seq, timeMs: seq, pose: { x, y: 0, heading: 0 }, entries: [] });
     socket().say(at(0, 1));
-    socket().say(at(0.1, 2));
-    socket().say(at(2, 3));
-    expect(link.trail).toEqual([[0, 0], [2, 0]]);
-    expect(link.pose?.x).toBe(2);
-    socket().say(at(60, 4));
-    expect(link.trail).toEqual([[0, 0], [2, 0], null, [60, 0]]);
+    socket().say(at(5, 2));
+    socket().say(at(50, 3));
+    expect(link.trail).toEqual([[0, 0], [50, 0]]);
+    expect(link.pose?.x).toBe(50);
+    socket().say(at(1500, 4));
+    expect(link.trail).toEqual([[0, 0], [50, 0], null, [1500, 0]]);
     link.clearTrail();
     expect(link.trail).toEqual([]);
   });

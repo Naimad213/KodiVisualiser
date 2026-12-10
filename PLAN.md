@@ -16,6 +16,16 @@
 - Do not push, create a GitHub repository or publish.
 - `C:\Users\oknvs` is itself a git repository. Run git only inside this folder's own repository.
 
+## Change of 2026-12-10: millimeters everywhere
+
+At the user's request every length is in millimeters. This replaces "inches" wherever the text below still says it:
+
+- The field is 3594.1 mm square (141.5 in). Protocol `pose` and `path` points, `KodiVisualizer.pose`, `.path` and `.startAt`, the start pose and the robot size are all millimeters. Headings are unchanged.
+- `poseMm` and `pathMm` are renamed `poseFromStart` and `pathFromStart`, since every method now takes millimeters.
+- The frame formulas lose their `/ 25.4`: `fieldX = sx + x cos(h-90) + y cos h`, `fieldY = sy + x sin(h-90) + y sin h`.
+- Path files are version 2. A version 1 file has its start pose and robot size converted from inches when it is opened.
+- The protocol stays version 1: nothing built before this change was published or put on a robot.
+
 ## Change of 2026-12-10: the planner follows KodiPursuit
 
 After version 0.1.0 was built, the user asked for the app to work only on the BIOBUZZ field and for the robot's movement to follow their own pure pursuit follower (`KodiPursuit`). Two choices were confirmed by the user: the planner is waypoints only, and the simulation starts from the tuning values in their tests. This section and the passages marked "(changed)" replace the Pedro Pathing planner described by the first approved plan. The protocol, the Java server, live telemetry and `@Config` tuning are unchanged.

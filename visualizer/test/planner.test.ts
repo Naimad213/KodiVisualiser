@@ -44,7 +44,7 @@ describe("path files", () => {
   it("round-trips, keeping keys it does not know", () => {
     const text = JSON.stringify({
       format: "kodi-path",
-      version: 1,
+      version: 2,
       note: "team note",
       start: { x: 10, y: 20, heading: 0, label: "left" },
       waypoints: [{ x: 1, y: 2, heading: null, action: "intake" }, { x: 3, y: 4 }],
@@ -61,6 +61,24 @@ describe("path files", () => {
       pursuit: { targetR: 200, custom: 5, hV: 0.7 },
       drive: { speed: 1200 },
     });
+  });
+
+  it("converts a version 1 file from inches", () => {
+    const doc = load(
+      JSON.stringify({
+        format: "kodi-path",
+        version: 1,
+        start: { x: 36, y: 12, heading: 90 },
+        waypoints: [{ x: 600, y: 700, heading: null }],
+        pursuit: {},
+        drive: { length: 18, width: 14, speed: 1100 },
+      }),
+    );
+    expect(doc.start).toMatchObject({ x: 914.4, y: 304.8, heading: 90 });
+    expect(doc.drive).toMatchObject({ length: 457.2, width: 355.6, speed: 1100 });
+    expect(doc.waypoints[0]).toMatchObject({ x: 600, y: 700 });
+    // Saved again it is a version 2 file, and is not converted twice.
+    expect(load(serializePath(doc))).toEqual(doc);
   });
 
   it("refuses what it cannot read", () => {
@@ -84,7 +102,7 @@ describe("path files", () => {
 describe("export", () => {
   const doc: PathDoc = {
     ...createDefaultPath(),
-    start: { x: 56, y: 8, heading: 90 },
+    start: { x: 1422, y: 203, heading: 90 },
     waypoints: [
       { x: 600, y: 600, heading: 90 },
       { x: 0.12345, y: 1200, heading: null },

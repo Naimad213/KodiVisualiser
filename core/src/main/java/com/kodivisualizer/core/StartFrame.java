@@ -2,19 +2,17 @@ package com.kodivisualizer.core;
 
 /**
  * Converts the start frame of a follower such as KodiPursuit (millimeters right
- * and forward of the start, degrees) to field coordinates (inches, degrees).
+ * and forward of the start, degrees) to field coordinates (millimeters, degrees).
  * {@code protocol/fixtures/frames.json} holds the app to the same numbers.
  */
 public final class StartFrame {
-    private static final double MM_PER_INCH = 25.4;
-
     private final double x;
     private final double y;
     private final double heading;
 
-    public StartFrame(double xInches, double yInches, double headingDegrees) {
-        x = xInches;
-        y = yInches;
+    public StartFrame(double xMm, double yMm, double headingDegrees) {
+        x = xMm;
+        y = yMm;
         heading = headingDegrees;
     }
 
@@ -22,8 +20,8 @@ public final class StartFrame {
         double forward = Math.toRadians(heading);
         double right = forward - Math.PI / 2;
         return new double[] {
-                x + (rightMm * Math.cos(right) + forwardMm * Math.cos(forward)) / MM_PER_INCH,
-                y + (rightMm * Math.sin(right) + forwardMm * Math.sin(forward)) / MM_PER_INCH,
+                x + rightMm * Math.cos(right) + forwardMm * Math.cos(forward),
+                y + rightMm * Math.sin(right) + forwardMm * Math.sin(forward),
         };
     }
 

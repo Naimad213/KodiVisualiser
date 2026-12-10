@@ -139,12 +139,12 @@ public class ProtocolTest {
         List<String[]> entries = new ArrayList<>(Arrays.asList(
                 new String[] {"state", "driving"}, new String[] {"battery", "12.6"}));
         assertSame("server/telemetry.json", Messages.telemetry(new TelemetryHub.Frame(
-                41, 2050, new double[] {56.5, 8.25, Math.PI / 2}, entries)));
+                41, 2050, new double[] {1435.1, 209.55, Math.PI / 2}, entries)));
         assertSame("server/telemetry-no-pose.json", Messages.telemetry(new TelemetryHub.Frame(
                 42, 2100, null, new ArrayList<String[]>())));
 
         Map<String, double[][]> paths = new LinkedHashMap<>();
-        paths.put("auto", new double[][] {{56, 8}, {56, 36}, {40.5, 48}});
+        paths.put("auto", new double[][] {{1422.4, 203.2}, {1422.4, 914.4}, {1028.7, 1219.2}});
         assertSame("server/path.json", Messages.path(paths));
     }
 

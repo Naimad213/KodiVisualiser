@@ -11,11 +11,12 @@ import {
 } from "../pursuit/params";
 
 export const FILE_FORMAT = "kodi-path";
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;
+/** Version 1 files measured the start and the robot in inches. */
 export const FILE_EXTENSION = ".kodi.json";
-const MM_PER_INCH = 25.4;
+const MM_PER_INCH_V1 = 25.4;
 
-/** On the field: inches from the bottom left corner, degrees counterclockwise from +x. */
+/** On the field: millimeters from the bottom left corner, degrees counterclockwise from +x. */
 export interface StartPose {
   x: number;
   y: number;
@@ -39,22 +40,22 @@ export interface PathDoc {
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
-/** A point in the start frame, as a field point in inches. */
+/** A point in the start frame, as a field point. */
 export function toField(start: StartPose, x: number, y: number): { x: number; y: number } {
   const forward = radians(start.heading);
   const right = forward - Math.PI / 2;
   return {
-    x: start.x + (x * Math.cos(right) + y * Math.cos(forward)) / MM_PER_INCH,
-    y: start.y + (x * Math.sin(right) + y * Math.sin(forward)) / MM_PER_INCH,
+    x: start.x + x * Math.cos(right) + y * Math.cos(forward),
+    y: start.y + x * Math.sin(right) + y * Math.sin(forward),
   };
 }
 
-/** A field point in inches, as a point in the start frame. */
+/** A field point, as a point in the start frame. */
 export function fromField(start: StartPose, point: { x: number; y: number }): { x: number; y: number } {
   const forward = radians(start.heading);
   const right = forward - Math.PI / 2;
-  const dx = (point.x - start.x) * MM_PER_INCH;
-  const dy = (point.y - start.y) * MM_PER_INCH;
+  const dx = point.x - start.x;
+  const dy = point.y - start.y;
   return {
     x: dx * Math.cos(right) + dy * Math.sin(right),
     y: dx * Math.cos(forward) + dy * Math.sin(forward),
@@ -67,7 +68,7 @@ export const toPoints = (waypoints: Waypoint[]): Point[] =>
 export function createDefaultPath(): PathDoc {
   return {
     // Along the open floor below the HIVEs.
-    start: { x: 36, y: 12, heading: 90 },
+    start: { x: 900, y: 300, heading: 90 },
     waypoints: [
       { x: 0, y: 700, heading: null },
       { x: 900, y: 750, heading: null },
@@ -134,6 +135,15 @@ export function parsePath(text: string): LoadResult {
     pursuit: figures<PursuitParams>(TUNED, pursuit),
     drive: figures<DriveModel>(DEFAULT_DRIVE, drive),
   };
+  if (version === 1) {
+    // Version 1 stored these in inches.
+    const mm = (inches: number) => Math.round(inches * MM_PER_INCH_V1 * 10) / 10;
+    doc.start.x = mm(doc.start.x);
+    doc.start.y = mm(doc.start.y);
+    const raw = isRecord(drive) ? drive : {};
+    if (isNumber(raw.length)) doc.drive.length = mm(raw.length);
+    if (isNumber(raw.width)) doc.drive.width = mm(raw.width);
+  }
   const newer = isNumber(version) && version > FILE_VERSION;
   return {
     ok: true,

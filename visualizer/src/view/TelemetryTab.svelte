@@ -32,8 +32,8 @@
     {/if}
   </p>
   <dl>
-    <div><dt>X (in)</dt><dd>{link.pose ? link.pose.x.toFixed(1) : "-"}</dd></div>
-    <div><dt>Y (in)</dt><dd>{link.pose ? link.pose.y.toFixed(1) : "-"}</dd></div>
+    <div><dt>X (mm)</dt><dd>{link.pose ? link.pose.x.toFixed(0) : "-"}</dd></div>
+    <div><dt>Y (mm)</dt><dd>{link.pose ? link.pose.y.toFixed(0) : "-"}</dd></div>
     <div><dt>Heading (°)</dt><dd>{degrees === null ? "-" : degrees.toFixed(0)}</dd></div>
   </dl>
 </section>

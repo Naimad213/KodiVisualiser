@@ -23,8 +23,8 @@ import { STEP_SECONDS, simulate, type Run } from "../pursuit/sim";
 import { Playback } from "./playback.svelte";
 
 const ADDRESS_KEY = "kodi_address";
-/** Inches from the last point to a new one added without a click. */
-const NEW_LEG = 24;
+/** Millimeters from the last point to a new one added without a click. */
+const NEW_LEG = 600;
 
 export class AppState {
   project = new ProjectStore<PathDoc>(createDefaultPath());

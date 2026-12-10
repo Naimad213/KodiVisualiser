@@ -21,27 +21,27 @@ const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
 const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
 const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
 
-const START: StartPose = { x: 36, y: 24, heading: 90 };
+const START: StartPose = { x: 900, y: 600, heading: 90 };
 
 /** Waypoints as field points, with an end heading in the start frame or none. */
 const ROUTES = {
   LOOP: [
-    [106, 24],
-    [120, 70],
-    [106, 118],
-    [36, 118],
-    [22, 70],
-    [36, 24, 0],
+    [2700, 600],
+    [3050, 1780],
+    [2700, 3000],
+    [900, 3000],
+    [560, 1780],
+    [900, 600, 0],
   ],
   SHUTTLE: [
-    [24, 100, 0],
-    [36, 24, 0],
+    [600, 2550, 0],
+    [900, 600, 0],
   ],
   CORNERS: [
-    [118, 24, -90],
-    [118, 118, -180],
-    [24, 118, 90],
-    [36, 24, 0],
+    [3000, 600, -90],
+    [3000, 3000, -180],
+    [600, 3000, 90],
+    [900, 600, 0],
   ],
 } satisfies Record<string, number[][]>;
 type Route = keyof typeof ROUTES;

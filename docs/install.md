@@ -69,35 +69,36 @@ OpMode runs. An edit that lands on a replaced object is reported as failed.
 With KodiPursuit, which works in millimeters from where the robot starts:
 
 ```java
-// Once: where the robot starts on the field, in inches, and which way it faces,
+// Once: where the robot starts on the field, in millimeters, and which way it faces,
 // in degrees counterclockwise from +x. 90 is "up the field".
-KodiVisualizer.startAt(36, 12, 90);
+KodiVisualizer.startAt(900, 300, 90);
 
 // In your loop:
 Point p = robot.pose();
-KodiVisualizer.poseMm(p.x, p.y, p.theta);
+KodiVisualizer.poseFromStart(p.x, p.y, p.theta);
 KodiVisualizer.update();
 ```
 
 This assumes your localization reads `(0, 0, 0)` at the start, as in
 `AutoTemplate`. The app's exported code includes the `startAt` line.
 
-With a follower that works in field coordinates, such as Pedro Pathing:
+With a follower that works in field coordinates, send millimeters. Pedro Pathing
+works in inches, so multiply by 25.4:
 
 ```java
 follower.update();
 Pose pose = follower.pose();
-KodiVisualizer.pose(pose.x(), pose.y(), pose.heading());
+KodiVisualizer.pose(pose.x() * 25.4, pose.y() * 25.4, pose.heading());
 KodiVisualizer.update();
 ```
 
-Field coordinates are inches from the bottom left corner, heading in radians,
+Field coordinates are millimeters from the bottom left corner, heading in radians,
 counterclockwise from +x. Add `KodiVisualizer.put("status", status)` for any value
 you want to read in the Telemetry tab. To draw the path your code is following,
-use `path` for field inches or `pathMm` for millimeters from the start:
+use `path` for field coordinates or `pathFromStart` for the start frame:
 
 ```java
-KodiVisualizer.pathMm("auto", new double[][] {{0, 0}, {0, 700}, {900, 750}});
+KodiVisualizer.pathFromStart("auto", new double[][] {{0, 0}, {0, 700}, {900, 750}});
 ```
 
 ## 4. Open the app

@@ -42,10 +42,10 @@ const PING_MS = 1000;
 /** No answer for this long means the link is dead even if it has not closed. */
 const SILENCE_MS = 5000;
 const TRAIL_LIMIT = 2000;
-/** Inches the robot must move before the trail grows. */
-const TRAIL_STEP = 0.5;
+/** Millimeters the robot must move before the trail grows. */
+const TRAIL_STEP = 12;
 /** A jump this far between two poses is a reset, not driving. */
-const TRAIL_JUMP = 24;
+const TRAIL_JUMP = 600;
 
 export class RobotConnection {
   state = $state<LinkState>("off");

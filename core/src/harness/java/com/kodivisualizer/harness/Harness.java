@@ -26,6 +26,9 @@ public final class Harness {
         }
     };
 
+    /** The middle of the field, in millimeters. */
+    private static final double CENTER = 1797;
+
     private Harness() {
     }
 
@@ -63,8 +66,8 @@ public final class Harness {
                 lastRadius = radius;
                 KodiVisualizer.path("circle", circle(radius));
             }
-            double x = 70.75 + radius * Math.cos(angle);
-            double y = 70.75 + radius * Math.sin(angle);
+            double x = CENTER + radius * Math.cos(angle);
+            double y = CENTER + radius * Math.sin(angle);
             double heading = angle + Math.PI / 2;
             KodiVisualizer.pose(x, y, DriveConfig.direction == DriveConfig.Direction.BACKWARD
                     ? heading + Math.PI : heading);
@@ -83,7 +86,7 @@ public final class Harness {
         double[][] points = new double[73][];
         for (int i = 0; i < points.length; i++) {
             double angle = i * 2 * Math.PI / 72;
-            points[i] = new double[] {70.75 + radius * Math.cos(angle), 70.75 + radius * Math.sin(angle)};
+            points[i] = new double[] {CENTER + radius * Math.cos(angle), CENTER + radius * Math.sin(angle)};
         }
         return points;
     }

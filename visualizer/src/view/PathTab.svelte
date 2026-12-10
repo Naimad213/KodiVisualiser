@@ -46,8 +46,8 @@
   const machine: [keyof DriveModel, string, number][] = [
     ["speed", "Full speed (mm/s)", 1],
     ["turnSpeed", "Full turn (°/s)", 1],
-    ["length", "Length (in)", 4],
-    ["width", "Width (in)", 4],
+    ["length", "Length (mm)", 100],
+    ["width", "Width (mm)", 100],
   ];
 </script>
 
@@ -65,8 +65,8 @@
 <section>
   <h2>Start on the field</h2>
   <div class="grid three">
-    <NumberInput label="X (in)" value={start.x} {...onField} onchange={(x) => app.setStart({ x: x ?? 0 })} />
-    <NumberInput label="Y (in)" value={start.y} {...onField} onchange={(y) => app.setStart({ y: y ?? 0 })} />
+    <NumberInput label="X (mm)" value={start.x} {...onField} onchange={(x) => app.setStart({ x: x ?? 0 })} />
+    <NumberInput label="Y (mm)" value={start.y} {...onField} onchange={(y) => app.setStart({ y: y ?? 0 })} />
     <NumberInput label="Facing (°)" value={start.heading} onchange={(heading) => app.setStart({ heading: heading ?? 0 })} />
   </div>
 </section>

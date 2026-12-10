@@ -24,11 +24,11 @@ export interface ConfigField {
 
 export interface ConfigGroup { id: string; name: string; fields: ConfigField[] }
 
-export interface Pose { x: number; y: number; heading: number }  // inches, inches, radians; all finite
+export interface Pose { x: number; y: number; heading: number }  // field millimeters, millimeters, radians; all finite
 
 export interface TelemetryEntry { key: string; value: string }
 
-export interface RobotPath { id: string; points: [number, number][] }
+export interface RobotPath { id: string; points: [number, number][] }  // field millimeters
 
 export type ErrorCode =
   | 'unknown_field' | 'bad_type' | 'out_of_range' | 'bad_option'

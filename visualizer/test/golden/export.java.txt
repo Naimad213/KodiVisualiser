@@ -10,8 +10,8 @@ KodiConfig.kalmanR = 1;
 KodiConfig.glideDecelFwd = 2000;
 KodiConfig.glideDecelStrafe = 3000;
 
-// Where the robot starts on the field, for KodiVisualizer: inches and degrees.
-KodiVisualizer.startAt(56, 8, 90);
+// Where the robot starts on the field, for KodiVisualizer: millimeters and degrees.
+KodiVisualizer.startAt(1422, 203, 90);
 
 // Millimeters and degrees from the start pose.
 follower.goTo(600, 600, 90)

@@ -29,7 +29,7 @@ public class StartFrameTest {
 
     @Test
     public void leavesOutPointsWithoutAPosition() {
-        double[][] field = new StartFrame(0, 0, 90).toField(new double[][] {{25.4, 25.4}, {1}, null});
+        double[][] field = new StartFrame(0, 0, 90).toField(new double[][] {{1, 1}, {1}, null});
         assertEquals(1, field[0][0], 1e-9);
         assertEquals(null, field[1]);
         assertEquals(null, field[2]);
