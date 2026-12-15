@@ -40,7 +40,7 @@
     ["Turn", [["rV", "rV (power)"], ["rA", "rA (per s)"], ["rBr", "rBr (°)"]]],
     ["Done when", [["toleranceXY", "toleranceXY (mm)"], ["toleranceR", "toleranceR (°)"], ["timeoutSec", "timeoutSec"]]],
     ["Predicted stop", [["glideDecelFwd", "Forward decel"], ["glideDecelStrafe", "Strafe decel"]]],
-    ["Velocity filter (robot only)", [["kalmanQ", "kalmanQ"], ["kalmanR", "kalmanR"]]],
+    ["Velocity filter", [["kalmanQ", "kalmanQ"], ["kalmanR", "kalmanR"]]],
   ];
 
   const machine: [keyof DriveModel, string, number][] = [

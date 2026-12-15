@@ -35,7 +35,7 @@ public final class Harness {
     public static void main(String[] args) throws InterruptedException {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : Engine.DEFAULT_PORT;
         Engine.INSTANCE.install(IN_MEMORY, Log.STDERR, port);
-        Engine.INSTANCE.setConfigClasses(Arrays.<Class<?>>asList(DriveConfig.class, ArmConfig.class));
+        Engine.INSTANCE.setConfigClasses(Arrays.<Class<?>>asList(DriveConfig.class));
         Engine.INSTANCE.start();
         if (Engine.INSTANCE.listeningPort() < 0) {
             System.exit(1);
@@ -75,9 +75,6 @@ public final class Harness {
             KodiVisualizer.put("kP", DriveConfig.pid.kP);
             KodiVisualizer.put("lap", laps);
             KodiVisualizer.update();
-            if (ArmConfig.positions.length != ArmConfig.stages) {
-                ArmConfig.positions = Arrays.copyOf(ArmConfig.positions, ArmConfig.stages);
-            }
             Thread.sleep(20);
         }
     }

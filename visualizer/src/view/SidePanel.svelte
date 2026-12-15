@@ -1,10 +1,13 @@
 <script lang="ts">
   import ConfigTab from "./ConfigTab.svelte";
+  import GeometryTab from "./GeometryTab.svelte";
   import PathTab from "./PathTab.svelte";
   import TelemetryTab from "./TelemetryTab.svelte";
+  import TuneTab from "./TuneTab.svelte";
+  import { TABS as tabs, useApp } from "./app.svelte";
 
-  const tabs = ["Path", "Config", "Telemetry"] as const;
-  let active = $state<(typeof tabs)[number]>("Path");
+  const app = useApp();
+  const active = $derived(app.tab);
   const buttons: HTMLButtonElement[] = [];
 
   function arrows(event: KeyboardEvent, index: number) {
@@ -12,7 +15,7 @@
     if (!step) return;
     event.preventDefault();
     const next = (index + step + tabs.length) % tabs.length;
-    active = tabs[next];
+    app.tab = tabs[next];
     buttons[next].focus();
   }
 </script>
@@ -27,7 +30,7 @@
         aria-controls="panel-{tab}"
         aria-selected={active === tab}
         tabindex={active === tab ? 0 : -1}
-        onclick={() => (active = tab)}
+        onclick={() => (app.tab = tab)}
         onkeydown={(e) => arrows(e, index)}
       >
         {tab}
@@ -38,6 +41,10 @@
   <div class="body" role="tabpanel" id="panel-{active}" aria-labelledby="tab-{active}">
     {#if active === "Path"}
       <PathTab />
+    {:else if active === "Geometry"}
+      <GeometryTab />
+    {:else if active === "Tune"}
+      <TuneTab />
     {:else if active === "Config"}
       <ConfigTab />
     {:else}
@@ -59,7 +66,7 @@
 
   .tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     border-bottom: 1px solid var(--line);
   }
 
@@ -69,7 +76,7 @@
     background: var(--ground);
     color: var(--ink-soft);
     font-family: var(--display);
-    font-size: 1.2rem;
+    font-size: 0.8rem;
     cursor: pointer;
   }
 

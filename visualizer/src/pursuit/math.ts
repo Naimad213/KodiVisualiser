@@ -66,6 +66,25 @@ export function followPoint(
     : [bx, by];
 }
 
+/** Where the robot is on the line through A and B, and how far off it is. */
+export function closestOnLine(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  rx: number,
+  ry: number,
+): { x: number; y: number; distance: number } {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length = Math.hypot(dx, dy);
+  if (length < EPSILON) return { x: bx, y: by, distance: Math.hypot(bx - rx, by - ry) };
+  const along = ((rx - ax) * dx + (ry - ay) * dy) / length;
+  const x = ax + (dx / length) * along;
+  const y = ay + (dy / length) * along;
+  return { x, y, distance: Math.hypot(x - rx, y - ry) };
+}
+
 /** Wheel powers FL, BL, FR, BR for strafe right, forward and clockwise turn. */
 export function mecanumMix(
   x: number,

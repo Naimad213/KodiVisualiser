@@ -18,9 +18,18 @@ import {
   type StartPose,
   type Waypoint,
 } from "../planner/model";
-import type { DriveModel, PursuitParams } from "../pursuit/params";
+import { TUNED, type DriveModel, type PursuitParams } from "../pursuit/params";
 import { STEP_SECONDS, simulate, type Run } from "../pursuit/sim";
+import type { Kind } from "../tuning/advice";
+import { judgeRecording, judgeSimulation } from "../tuning/judge";
+import { Recorder } from "../tuning/recorder.svelte";
+import { guessKind, type TestPath } from "../tuning/testpaths";
 import { Playback } from "./playback.svelte";
+
+export const TABS = ["Path", "Geometry", "Tune", "Config", "Telemetry"] as const;
+export type Tab = (typeof TABS)[number];
+
+const PURSUIT_NAMES = Object.keys(TUNED) as (keyof PursuitParams)[];
 
 const ADDRESS_KEY = "kodi_address";
 /** Millimeters from the last point to a new one added without a click. */
@@ -29,6 +38,12 @@ const NEW_LEG = 600;
 export class AppState {
   project = new ProjectStore<PathDoc>(createDefaultPath());
   link = new RobotConnection();
+  /** Poses and speeds recorded from the robot while testing. */
+  recorder = new Recorder(this.link);
+  /** The side panel's open tab. */
+  tab = $state<Tab>("Path");
+  /** What the run is judged as; "AUTO" picks from the path. */
+  kind = $state<Kind | "AUTO">("AUTO");
 
   /** The whole path as the follower would drive it, redone after each edit. */
   run: Run = $derived(
@@ -45,6 +60,41 @@ export class AppState {
   moment = $derived.by(() => {
     const index = Math.floor(this.playback.seconds / STEP_SECONDS) - 1;
     return index < 0 ? null : this.run.samples[Math.min(index, this.run.samples.length - 1)];
+  });
+
+  judgedAs: Kind = $derived(
+    this.kind === "AUTO" ? guessKind(this.project.doc.waypoints) : this.kind,
+  );
+  /** How the simulated run measured up, or null with nothing to measure. */
+  simJudged = $derived(judgeSimulation(this.run.samples, this.project.doc.waypoints));
+  /** The same for the recorded robot run. */
+  recJudged = $derived.by(() => {
+    void this.recorder.version;
+    return judgeRecording(this.recorder.run, this.project.doc.waypoints);
+  });
+
+  /** The robot's own pursuit values: where each lives and what it holds now. */
+  robotPursuit = $derived.by(() => {
+    const group = this.link.groups.find((g) =>
+      g.fields.some((f) => f.path.length === 1 && f.path[0] === "targetR") &&
+      g.fields.some((f) => f.path.length === 1 && f.path[0] === "hV"),
+    );
+    if (!group) return null;
+    const found: Partial<Record<keyof PursuitParams, { id: string; value: number }>> = {};
+    for (const name of PURSUIT_NAMES) {
+      const field = group.fields.find((f) => f.path.length === 1 && f.path[0] === name);
+      const value = field ? this.link.values.get(field.id) : undefined;
+      if (field && typeof value === "number") found[name] = { id: field.id, value };
+    }
+    return found;
+  });
+
+  /** The pursuit values that differ between the plan and the robot. */
+  differing = $derived.by(() => {
+    const robot = this.robotPursuit;
+    if (!robot) return [];
+    const plan = this.project.doc.pursuit;
+    return PURSUIT_NAMES.filter((n) => robot[n] !== undefined && robot[n]!.value !== plan[n]);
   });
 
   #selected = $state<number | null>(0);
@@ -155,6 +205,39 @@ export class AppState {
 
   setDrive(name: keyof DriveModel, value: number): void {
     this.project.apply((doc) => ({ ...doc, drive: { ...doc.drive, [name]: value } }));
+  }
+
+  /** Replace the waypoints with one of the on-robot tuner's test paths. Undo brings the old ones back. */
+  loadTest(test: TestPath): void {
+    this.playback.reset();
+    this.project.apply((doc) => ({ ...doc, waypoints: test.waypoints.map((w) => ({ ...w })) }));
+    this.#selected = 0;
+    this.kind = "AUTO";
+  }
+
+  /** Take the robot's pursuit values into the plan. */
+  pullFromRobot(): void {
+    const robot = this.robotPursuit;
+    if (!robot) return;
+    this.project.apply((doc) => {
+      const pursuit = { ...doc.pursuit };
+      for (const name of PURSUIT_NAMES) {
+        const held = robot[name];
+        if (held) pursuit[name] = held.value;
+      }
+      return { ...doc, pursuit };
+    });
+  }
+
+  /** Send the plan's pursuit values to the robot; returns how many were sent. */
+  pushToRobot(): number {
+    const robot = this.robotPursuit;
+    if (!robot) return 0;
+    let sent = 0;
+    for (const name of this.differing) {
+      if (this.link.patch(robot[name]!.id, this.project.doc.pursuit[name])) sent++;
+    }
+    return sent;
   }
 
   async open(file: File): Promise<void> {

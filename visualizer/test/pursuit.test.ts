@@ -32,7 +32,8 @@ const CHANGES: Record<string, Partial<PursuitParams>> = {
 
 describe("the port drives like the Java follower", () => {
   it.each(runs)("$name", (run) => {
-    const params = { ...TUNED, ...CHANGES[run.name] };
+    // The recorded runs predate the velocity filter, so it is off here: the stop point is then the raw one.
+    const params = { ...TUNED, kalmanQ: 0, kalmanR: 0, ...CHANGES[run.name] };
     const [x, y, theta] = run.start;
     const sim = new Simulation({ x, y, theta });
     sim.start(

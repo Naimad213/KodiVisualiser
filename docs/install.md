@@ -94,7 +94,17 @@ KodiVisualizer.update();
 
 Field coordinates are millimeters from the bottom left corner, heading in radians,
 counterclockwise from +x. Add `KodiVisualizer.put("status", status)` for any value
-you want to read in the Telemetry tab. To draw the path your code is following,
+you want to read in the Telemetry tab. To tune the velocity filter from a real
+run, also send the speeds in mm/s, raw and filtered:
+
+```java
+KodiVisualizer.put("rawSpeed", Math.hypot(motion.vx, motion.vy));
+KodiVisualizer.put("filteredSpeed", Math.hypot(motion.fvx, motion.fvy));
+```
+
+The tuner's "Raw speed" and "Filtered speed" lines are read too. On the Tune tab,
+press Record, run a test, press Stop, and the Velocity filter chart can show the
+recording. To draw the path your code is following,
 use `path` for field coordinates or `pathFromStart` for the start frame:
 
 ```java

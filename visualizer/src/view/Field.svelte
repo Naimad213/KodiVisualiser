@@ -44,6 +44,21 @@
     return screen(toField(start, now.stopX, now.stopY));
   });
 
+  /** The follower's working at the playback moment, drawn while the Geometry or Tune tab is open. */
+  const working = $derived.by(() => {
+    const now = app.moment;
+    if (!now || (app.tab !== "Tune" && app.tab !== "Geometry")) return null;
+    const at = (x: number, y: number) => screen(toField(start, x, y));
+    return {
+      from: at(now.fromX, now.fromY),
+      to: at(now.targetX, now.targetY),
+      robot: at(now.x, now.y),
+      closest: at(now.closestX, now.closestY),
+      aim: at(now.aimX, now.aimY),
+      reach: project.doc.pursuit.targetR,
+    };
+  });
+
   /** The trail as path data, lifting the pen where it breaks. */
   const trailPath = $derived.by(() => {
     let d = "";
@@ -147,6 +162,10 @@
       <li><i class="driven"></i>Pursuit drives</li>
       <li><i class="sent"></i>Robot's path</li>
       <li><i class="trail"></i>Robot has driven</li>
+      {#if working}
+        <li><i class="aim"></i>Steers at</li>
+        <li><i class="closest"></i>Closest on the line</li>
+      {/if}
     </ul>
   </div>
 
@@ -184,6 +203,16 @@
       {#if link.trail.length > 1}
         <path class="trail-edge" d={trailPath} />
         <path class="trail" d={trailPath} />
+      {/if}
+
+      {#if working}
+        <circle class="reach" cx={working.robot.x} cy={working.robot.y} r={working.reach} />
+        <line class="leg" x1={working.from.x} y1={working.from.y} x2={working.to.x} y2={working.to.y} />
+        <line class="off" x1={working.robot.x} y1={working.robot.y} x2={working.closest.x} y2={working.closest.y} />
+        <line class="ahead" x1={working.closest.x} y1={working.closest.y} x2={working.aim.x} y2={working.aim.y} />
+        <line class="steer" x1={working.robot.x} y1={working.robot.y} x2={working.aim.x} y2={working.aim.y} />
+        <circle class="closest" cx={working.closest.x} cy={working.closest.y} r="26" />
+        <path class="aim" d="M {working.aim.x} {working.aim.y - 52} L {working.aim.x + 52} {working.aim.y} L {working.aim.x} {working.aim.y + 52} L {working.aim.x - 52} {working.aim.y} Z" />
       {/if}
 
       <g class="ghost" transform="translate({ghost.x} {ghost.y}) {turn(ghost.heading)}">
@@ -299,6 +328,22 @@
     border-top: 3px dashed var(--live-ink);
   }
 
+  .key i.aim {
+    width: 0.8rem;
+    height: 0.8rem;
+    border: 2px solid var(--ink);
+    background: var(--lime);
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .key i.closest {
+    width: 0.7rem;
+    height: 0.7rem;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    background: var(--panel);
+  }
+
   .key i.trail {
     height: 7px;
     border: 1px solid var(--live-ink);
@@ -376,6 +421,56 @@
   .ghost path {
     stroke: var(--accent);
     stroke-width: 2px;
+  }
+
+  circle,
+  line {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .reach {
+    fill: color-mix(in oklab, var(--magenta) 8%, transparent);
+    stroke: var(--magenta);
+    stroke-width: 1.5px;
+    stroke-dasharray: 6 5;
+  }
+
+  .leg {
+    stroke: var(--magenta-deep);
+    stroke-width: 3px;
+    stroke-linecap: round;
+    opacity: 0.55;
+  }
+
+  .off {
+    stroke: var(--ink-soft);
+    stroke-width: 1.5px;
+    stroke-dasharray: 2 4;
+  }
+
+  .ahead {
+    stroke: var(--live-ink);
+    stroke-width: 7px;
+    stroke-linecap: round;
+    opacity: 0.5;
+  }
+
+  .steer {
+    stroke: var(--ink);
+    stroke-width: 2px;
+  }
+
+  circle.closest {
+    fill: var(--panel);
+    stroke: var(--ink);
+    stroke-width: 2px;
+  }
+
+  path.aim {
+    fill: var(--lime);
+    stroke: var(--ink);
+    stroke-width: 2px;
+    stroke-linejoin: round;
   }
 
   .stop {

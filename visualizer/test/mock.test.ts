@@ -5,7 +5,6 @@ import type { ClientMessage, ServerMessage } from "../src/protocol/messages";
 import { parseServerMessage } from "../src/protocol/validate";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
-const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
 const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
 
 let server: MockServer;
@@ -64,7 +63,7 @@ describe("mock robot", () => {
     const schema = await next("configSchema");
     const types = new Set(schema.groups.flatMap((g) => g.fields.map((f) => f.type)));
     expect([...types].sort()).toEqual(
-      ["boolean", "double", "enum", "float", "int", "long", "string"],
+      ["boolean", "double", "enum", "float", "int"],
     );
     expect((await next("path")).paths.length).toBeGreaterThan(0);
     const first = await next("telemetry");
@@ -102,7 +101,7 @@ describe("mock robot", () => {
     const after = await next("telemetry", (m) => m.seq > stopped.seq + 3);
     expect(after.pose).toEqual(stopped.pose);
 
-    expect(await patch(`${ARM}/servoDirection`, 200)).toMatchObject({
+    expect(await patch(`${DRIVE}/lapCount`, -1)).toMatchObject({
       ok: false,
       error: { code: "out_of_range" },
     });
@@ -136,23 +135,6 @@ describe("mock robot", () => {
     expect(await patch(`${DRIVE}/route`, "CORNERS")).toMatchObject({ ok: true });
     received.length = 0;
     expect(pathing(await next("telemetry"))).toBe("NOT_TUNED: set hV, vV, rV");
-  });
-
-  it("resends the schema when an array changes size and refuses the old revision", async () => {
-    send({ type: "hello", protocol: 1 });
-    await next("configSchema");
-
-    expect(await patch(`${ARM}/stages`, 5)).toMatchObject({ ok: true });
-    const schema = await next("configSchema");
-    expect(schema.revision).toBe(2);
-    const arm = schema.groups.find((g) => g.name === "ArmConstants")!;
-    expect(arm.fields.filter((f) => f.path[0] === "positions")).toHaveLength(5);
-
-    expect(await patch(`${ARM}/positions/4`, 7, 1)).toMatchObject({
-      ok: false,
-      error: { code: "stale_schema" },
-    });
-    expect(await patch(`${ARM}/positions/4`, 7, 2)).toMatchObject({ ok: true, value: 7 });
   });
 
   it("answers a malformed frame and a ping", async () => {

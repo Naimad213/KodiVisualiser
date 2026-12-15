@@ -1,12 +1,13 @@
 /**
  * A pretend robot on the BIOBUZZ field, driven by the ported KodiPursuit
  * follower. Editing the KodiConfig or Drive values changes how it moves, so the
- * app can be tried without a Control Hub. A second class of values covers the
- * other wire types.
+ * app can be tried without a Control Hub.
  */
 import { fromField, toField, toPoints, type StartPose } from "../src/planner/model";
 import { DEFAULT_DRIVE, TUNED, missing, type PursuitParams } from "../src/pursuit/params";
+import { KF } from "../src/pursuit/kalman";
 import { STEP_SECONDS, Simulation, type Sample } from "../src/pursuit/sim";
+import { seeded } from "../src/tuning/series";
 import type {
   ConfigField,
   ConfigGroup,
@@ -19,7 +20,6 @@ import { coerceValue } from "../src/protocol/values";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
 const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
-const ARM = "org.firstinspires.ftc.teamcode.ArmConstants";
 
 const START: StartPose = { x: 900, y: 600, heading: 90 };
 
@@ -77,26 +77,19 @@ export class MockRobot {
   #sim!: Simulation;
   #last: Sample | null = null;
   #pathsDirty = true;
+  /** A noisy speed sensor and the robot's filter over it, for the tuning charts. */
+  #noise = seeded(11);
+  #speedFilter = new KF(0, 0, 0);
 
   constructor() {
-    const positions = [0, 450, 900];
     for (const definition of [
       field(DRIVE, "running", "boolean", true),
       field(DRIVE, "route", "enum", "LOOP", { options: Object.keys(ROUTES) }),
       field(DRIVE, "speed", "double", DEFAULT_DRIVE.speed),
       field(DRIVE, "turnSpeed", "double", DEFAULT_DRIVE.turnSpeed),
       field(DRIVE, "kStatic", "float", 0.08),
-      field(DRIVE, "lapCount", "int", 0),
+      field(DRIVE, "lapCount", "int", 0, { min: 0, max: 1000000 }),
       ...Object.entries(TUNED).map(([name, value]) => field(TUNING, name, "double", value)),
-      field(ARM, "stages", "int", 3, { min: 1, max: 6 }),
-      ...positions.map((ticks, index) =>
-        field(ARM, `positions.${index}`, "int", ticks),
-      ),
-      field(ARM, "servoDirection", "int", 1, { min: -128, max: 127 }),
-      field(ARM, "encoderOffset", "long", "9007199254740993"),
-      field(ARM, "softLimit", "double", "Infinity"),
-      field(ARM, "label", "string", "intake arm"),
-      field(ARM, "note", "string", null),
     ]) {
       this.#fields.set(idOf(definition), definition);
     }
@@ -204,6 +197,13 @@ export class MockRobot {
         : running
           ? sim.status
           : "stopped";
+    const params = this.#params();
+    const real = Math.hypot(sample?.vx ?? 0, sample?.vy ?? 0);
+    const raw = Math.max(0, real + (this.#noise() - 0.5) * 120);
+    this.#speedFilter.setNoise(params.kalmanQ, params.kalmanR);
+    const filtered =
+      params.kalmanQ > 0 && params.kalmanR > 0 ? this.#speedFilter.update(raw) : raw;
+    if (!(params.kalmanQ > 0 && params.kalmanR > 0)) this.#speedFilter.reset(raw);
     const three = (a: number, b: number, c: number, digits: number) =>
       [a, b, c].map((v) => v.toFixed(digits)).join(" / ");
     return {
@@ -217,6 +217,8 @@ export class MockRobot {
         { key: "Dist to Target", value: `${(sample?.dist ?? 0).toFixed(1)} mm` },
         { key: "Error X/Y/T", value: three(sample?.errX ?? 0, sample?.errY ?? 0, sample?.errTheta ?? 0, 1) },
         { key: "Power X/Y/R", value: three(sample?.powerX ?? 0, sample?.powerY ?? 0, sample?.powerR ?? 0, 2) },
+        { key: "rawSpeed", value: raw.toFixed(0) },
+        { key: "filteredSpeed", value: filtered.toFixed(0) },
         { key: "route", value: String(this.#value(DRIVE, "route")) },
         { key: "lap", value: String(this.#laps) },
       ],
@@ -281,24 +283,7 @@ export class MockRobot {
     } else if (id.startsWith(`${TUNING}/`)) {
       // A run that gave up starts again once a value is changed.
       if (!this.#sim.controller.running) this.#restart();
-    } else if (id === `${ARM}/stages`) {
-      this.#resize(this.#fields.get(id)!.value as number);
     }
-  }
-
-  /** Like robot code replacing an array: the field list changes, so does the revision. */
-  #resize(stages: number): void {
-    const entries = [...this.#fields];
-    const kept = entries.filter(([, f]) => f.path[0] !== "positions");
-    const old = entries.filter(([, f]) => f.path[0] === "positions");
-    if (old.length === stages) return;
-    const resized = Array.from({ length: stages }, (_, index) =>
-      old[index]?.[1] ?? field(ARM, `positions.${index}`, "int", index * 450),
-    );
-    const at = kept.findIndex(([id]) => id === `${ARM}/stages`) + 1;
-    kept.splice(at, 0, ...resized.map((f): [string, Definition] => [idOf(f), f]));
-    this.#fields = new Map(kept);
-    this.revision++;
   }
 }
 

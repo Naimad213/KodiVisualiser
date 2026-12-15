@@ -39,6 +39,14 @@ export interface Output {
   errTheta: number;
   dist: number;
   index: number;
+  /** The line being followed, from the last waypoint to the one being chased. */
+  fromX: number;
+  fromY: number;
+  targetX: number;
+  targetY: number;
+  /** The point the robot steers toward. */
+  aimX: number;
+  aimY: number;
 }
 
 const MAX_BAD_POSES = 50;
@@ -104,6 +112,12 @@ export class PursuitController {
     errTheta: 0,
     dist: 0,
     index: 0,
+    fromX: 0,
+    fromY: 0,
+    targetX: 0,
+    targetY: 0,
+    aimX: 0,
+    aimY: 0,
   };
   #path: Point[] = [];
   #pidH!: KodiPID;
@@ -199,6 +213,12 @@ export class PursuitController {
     out.errTheta = errTheta;
     out.dist = dist;
     out.index = this.#index;
+    out.fromX = this.#fromX;
+    out.fromY = this.#fromY;
+    out.targetX = target.x;
+    out.targetY = target.y;
+    out.aimX = aimX;
+    out.aimY = aimY;
 
     const last = this.#index === this.#path.length - 1;
     let reached: boolean;

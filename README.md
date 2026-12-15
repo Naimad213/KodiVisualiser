@@ -58,6 +58,15 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
   arrays. A value shows as saved only after the robot confirms it.
 * Place `goTo` waypoints and watch how the pursuit follower drives them, with its
   lookahead, braking and tolerances. Change any tuning value and the run updates.
+* Calibrate on the Tune tab. Load the tuner's test paths (forward, strafe, turn,
+  square), see the overshoot, sideways drift, turn overshoot and time with the same
+  hints the on-robot tuner prints, and record a run from the robot to put its
+  numbers beside the simulation. The Geometry tab and the field show how the
+  follower picks the point it steers at.
+* Tune the velocity filter. `kalmanQ` and `kalmanR` run through a port of the
+  robot's Kalman filter, on a noisy simulated run or on speeds recorded from the
+  robot, and a glide calculator turns a measured coast into `glideDecelFwd` or
+  `glideDecelStrafe`. Plan values and the robot's can be copied either way.
 * Save paths as `.kodi.json` files and export the Java calls for KodiPursuit.
 
 The simulation is a port of the follower's own classes, checked against runs

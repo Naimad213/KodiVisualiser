@@ -66,6 +66,9 @@ export class RobotConnection {
   paths = $state.raw<RobotPath[]>([]);
   /** When the last telemetry arrived, on this computer's clock. */
   lastTelemetry = $state<number | null>(null);
+  /** The last telemetry's number and the robot's own clock, in milliseconds. */
+  seq = $state(0);
+  timeMs = $state(0);
 
   #create: (url: string) => Socket;
   #now: () => number;
@@ -256,6 +259,8 @@ export class RobotConnection {
       }
       case "telemetry":
         this.lastTelemetry = this.#now();
+        this.timeMs = message.timeMs;
+        this.seq = message.seq;
         this.entries = message.entries;
         if (message.pose) this.#move(message.pose);
         break;
@@ -311,6 +316,8 @@ export class RobotConnection {
     this.entries = [];
     this.paths = [];
     this.lastTelemetry = null;
+    this.seq = 0;
+    this.timeMs = 0;
     this.server = "";
   }
 

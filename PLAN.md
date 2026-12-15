@@ -16,6 +16,17 @@
 - Do not push, create a GitHub repository or publish.
 - `C:\Users\oknvs` is itself a git repository. Run git only inside this folder's own repository.
 
+## Change of 2026-12-15: calibration
+
+The user asked for the visualizer to work for calibration as well, with the robot's Kalman filter, and for the arm values to go because the main visualizer has no arm or subsystem.
+
+- The sample `ArmConfig` class in the Java harness and the `ArmConstants` group in the mock robot are removed, with their tests. The wire types they covered (`long`, strings, arrays, infinities) stay covered by the protocol tests and the Java config tests.
+- `KF` is ported to `visualizer/src/pursuit/kalman.ts` and checked against the Java class on four Q and R pairs. The simulated robot now filters its velocity per axis like the robot does, so the predicted stop point lags as on the robot.
+- A Tune tab joins the side panel. It loads the on-robot tuner's four test paths, measures the simulated run with ports of `PathMetrics`, `TuningAdvice` and `GlideAdvice` (checked against recorded Java results), and can record a run from the robot's telemetry to judge it the same way, from the pose it started at. A velocity filter chart shows a noisy simulated run, or speeds recorded from the robot, through the filter with the chosen Q and R. A glide calculator and plan-to-robot copying for the pursuit values complete it.
+- The robot reports speeds as telemetry entries `rawSpeed` and `filteredSpeed` (mm/s), or the tuner's "Raw speed" and "Filtered speed" lines. Nothing changes in the Java library.
+- The field draws the follower's working (the line A to B, the closest point, the point it steers at, the targetR circle) while the Geometry or Tune tab is open.
+- Limits: the recorded-speed preview filters the speed, where the robot filters each direction, and holds each telemetry reading for the robot's 100 Hz steps. The simulation has no inertia, so glide cannot be calibrated in it, only on the robot.
+
 ## Change of 2026-12-10: millimeters everywhere
 
 At the user's request every length is in millimeters. This replaces "inches" wherever the text below still says it:
