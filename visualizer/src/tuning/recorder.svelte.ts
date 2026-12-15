@@ -9,20 +9,46 @@ export class Recorder {
   version = $state(0);
   /** True when the last recording ended because it was full. */
   full = $state(false);
+  /** Why the last recording ended by itself, or null. */
+  ended = $state<string | null>(null);
   run = emptyRun();
+  #lastTime = -Infinity;
+
+  #link: RobotConnection;
 
   constructor(link: RobotConnection) {
+    this.#link = link;
+    $effect(() => {
+      const live = link.state === "live";
+      untrack(() => this.connectionChanged(live));
+    });
     $effect(() => {
       const seq = link.seq;
-      untrack(() => {
-        if (!this.recording || seq === 0 || !link.pose) return;
-        if (!addSample(this.run, link.timeMs, link.pose, link.entries)) {
-          this.full = true;
-          this.recording = false;
-        }
-        this.version++;
-      });
+      untrack(() => this.telemetryArrived(seq));
     });
+  }
+
+  /** A lost connection ends the recording: two sessions are never one run. */
+  connectionChanged(live: boolean): void {
+    if (!live && this.recording) this.#end("The connection was lost, so the recording stopped.");
+  }
+
+  /** Take the latest telemetry frame, `seq` being its number. */
+  telemetryArrived(seq: number): void {
+    const link = this.#link;
+    if (!this.recording || seq === 0) return;
+    if (link.timeMs < this.#lastTime) {
+      this.#end("The robot's clock restarted, so the recording stopped.");
+      return;
+    }
+    this.#lastTime = link.timeMs;
+    // A frame without a pose would repeat the last position.
+    if (!link.pose || link.poseSeq !== seq) return;
+    if (!addSample(this.run, link.timeMs, link.pose, link.entries)) {
+      this.full = true;
+      this.recording = false;
+    }
+    this.version++;
   }
 
   get count(): number {
@@ -34,9 +60,16 @@ export class Recorder {
     return RECORD_LIMIT;
   }
 
+  #end(reason: string): void {
+    this.recording = false;
+    this.ended = reason;
+  }
+
   start(): void {
     this.run = emptyRun();
     this.full = false;
+    this.ended = null;
+    this.#lastTime = -Infinity;
     this.version++;
     this.recording = true;
   }
@@ -49,6 +82,7 @@ export class Recorder {
     this.recording = false;
     this.run = emptyRun();
     this.full = false;
+    this.ended = null;
     this.version++;
   }
 

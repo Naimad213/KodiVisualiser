@@ -69,6 +69,8 @@ export class RobotConnection {
   /** The last telemetry's number and the robot's own clock, in milliseconds. */
   seq = $state(0);
   timeMs = $state(0);
+  /** The number of the last telemetry that carried a pose; a frame without one leaves `pose` as it was. */
+  poseSeq = $state(0);
 
   #create: (url: string) => Socket;
   #now: () => number;
@@ -262,7 +264,10 @@ export class RobotConnection {
         this.timeMs = message.timeMs;
         this.seq = message.seq;
         this.entries = message.entries;
-        if (message.pose) this.#move(message.pose);
+        if (message.pose) {
+          this.poseSeq = message.seq;
+          this.#move(message.pose);
+        }
         break;
       case "path":
         this.paths = message.paths;
@@ -318,6 +323,7 @@ export class RobotConnection {
     this.lastTelemetry = null;
     this.seq = 0;
     this.timeMs = 0;
+    this.poseSeq = 0;
     this.server = "";
   }
 

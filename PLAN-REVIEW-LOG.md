@@ -211,3 +211,17 @@ Fresh clone of `3e81216`.
 | `impeccable detect` | one warning, Montserrat as an overused font; kept, because the identity specifies it |
 
 Not verified: anything on a Control Hub, and the terms under which Upheaval may be redistributed.
+
+## Code inspection of calibration, 2026-12-15
+
+Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `d279eb1`, head `b9bd334`. Result: REVISE.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| REC-001 | medium | A recording could combine two robot sessions after a disconnect or restart | Accepted: it now ends on a lost connection or a clock that goes back, and says why |
+| REC-002 | medium | A telemetry frame without a pose repeated the last position | Accepted: samples are taken only from frames that carried a pose |
+| REC-003 | medium | Recorded runs were always judged as finished | Partly: a recording has no follower status, so a run that ends beyond the tolerance gets its own note and the panel says it is judged as if finished |
+
+The fixes have tests (181 web tests pass) and were not inspected again.
+
+Verification: `npm run check`, `npm test`, `npm run build`, `gradlew :core:test :core:compileHarnessJava`; in the browser against the mock robot the Tune tab loaded a test path, recorded the robot and charted the filter, with no console errors and no overflow at 1024x768. Not verified: a Control Hub, a recording from a real robot, the Android build after this change.

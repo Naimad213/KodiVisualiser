@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultAddress, socketUrl } from "../src/live/address";
 import { RobotConnection, type Socket } from "../src/live/connection.svelte";
 import type { ServerMessage } from "../src/protocol/messages";
+import { Recorder } from "../src/tuning/recorder.svelte";
 
 class FakeSocket implements Socket {
   sent: Array<Record<string, unknown>> = [];
@@ -192,6 +193,59 @@ describe("connection", () => {
     expect(link.trail).toEqual([[0, 0], [50, 0], null, [1500, 0]]);
     link.clearTrail();
     expect(link.trail).toEqual([]);
+  });
+
+  it("notes which telemetry carried a pose", () => {
+    goLive();
+    socket().say({ type: "telemetry", seq: 1, timeMs: 10, pose: { x: 5, y: 0, heading: 0 }, entries: [] });
+    socket().say({ type: "telemetry", seq: 2, timeMs: 20, entries: [] });
+    expect([link.seq, link.poseSeq, link.timeMs, link.pose?.x]).toEqual([2, 1, 20, 5]);
+  });
+});
+
+describe("recording a run", () => {
+  const frame = (seq: number, x: number, withPose = true): ServerMessage => ({
+    type: "telemetry",
+    seq,
+    timeMs: seq * 20,
+    ...(withPose ? { pose: { x, y: 0, heading: 0 } } : {}),
+    entries: [{ key: "rawSpeed", value: "100" }],
+  });
+
+  it("takes only frames with a pose and ends when the connection drops", () => {
+    goLive();
+    const recorder = new Recorder(link);
+    recorder.start();
+    const deliver = (m: ServerMessage & { type: "telemetry" }) => {
+      socket().say(m);
+      recorder.telemetryArrived(m.seq);
+    };
+    deliver(frame(1, 0) as never);
+    deliver(frame(2, 0, false) as never);
+    deliver(frame(3, 40) as never);
+    expect(recorder.run.x).toEqual([0, 40]);
+    expect(recorder.run.raw).toEqual([100, 100]);
+
+    socket().drop();
+    recorder.connectionChanged(link.state === "live");
+    expect(recorder.recording).toBe(false);
+    expect(recorder.ended).toMatch(/connection was lost/);
+    expect(recorder.run.x).toHaveLength(2);
+  });
+
+  it("ends when the robot's clock goes back, rather than mixing two sessions", () => {
+    goLive();
+    const recorder = new Recorder(link);
+    recorder.start();
+    socket().say(frame(5, 0));
+    recorder.telemetryArrived(5);
+    socket().say(frame(1, 10));
+    recorder.telemetryArrived(1);
+    expect(recorder.recording).toBe(false);
+    expect(recorder.ended).toMatch(/clock restarted/);
+    expect(recorder.run.x).toEqual([0]);
+    recorder.start();
+    expect(recorder.ended).toBeNull();
   });
 });
 

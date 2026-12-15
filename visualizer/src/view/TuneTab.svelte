@@ -25,9 +25,10 @@
   );
   const robAdvice = $derived.by(() => {
     if (!rob) return [];
+    // A recording carries no follower status, so a run that ended short is called out here instead.
     const short =
-      rob.finalError > 2 * pursuit.toleranceXY
-        ? [`Stopped ${rob.finalError.toFixed(0)} mm short of the last waypoint.`]
+      rob.finalError > pursuit.toleranceXY
+        ? [`Ended ${rob.finalError.toFixed(0)} mm from the last waypoint. If the follower timed out, check the motor directions and pose axes, or raise the tolerance or the max speed.`]
         : [];
     return [...short, ...advise(app.judgedAs, "FINISHED", rob.metrics, pursuit)];
   });
@@ -179,6 +180,7 @@
     {/if}
     {#if robAdvice.length}
       <h3>Robot run says</h3>
+      <p class="hint">Judged as if the run finished, since a recording has no follower status.</p>
       <ul class="advice">
         {#each robAdvice as line (line)}<li>{line}</li>{/each}
       </ul>
@@ -206,7 +208,7 @@
       <Trash2 size={15} aria-hidden="true" /> Clear
     </button>
     <span class="count" role="status">
-      {#if recorder.recording}Recording, {recorder.count} samples{:else if recorder.full}Full at {recorder.limit} samples{:else if recorder.count}{recorder.count} samples{:else if !live}Connect to the robot first{/if}
+      {#if recorder.recording}Recording, {recorder.count} samples{:else if recorder.ended}{recorder.ended}{:else if recorder.full}Full at {recorder.limit} samples{:else if recorder.count}{recorder.count} samples{:else if !live}Connect to the robot first{/if}
     </span>
   </div>
 </section>
