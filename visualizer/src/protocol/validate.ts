@@ -49,6 +49,9 @@ const ERROR_CODES: readonly ErrorCode[] = [
 const OPMODE_STATUSES: readonly OpModeStatus[] = ["INIT", "RUNNING", "STOPPED"];
 const OPMODE_FLAVORS: readonly OpModeFlavor[] = ["TELEOP", "AUTONOMOUS"];
 
+/** The longest OpMode name accepted; the robot checks the same number. */
+const MAX_OPMODE_NAME = 1000;
+
 class Invalid extends Error {}
 
 type Fields = Record<string, unknown>;
@@ -223,7 +226,7 @@ export function parseClientMessage(text: string): Parsed<ClientMessage> {
         }
         if (raw.action !== "init") throw new Invalid("action must be init, start or stop");
         const name = string(raw.name, "name");
-        if (name === "") throw new Invalid("name must be the OpMode's name");
+        if (name === "" || name.length > MAX_OPMODE_NAME) throw new Invalid("name must be the OpMode's name");
         return { type: "opMode", requestId, action: "init", name };
       }
       default:

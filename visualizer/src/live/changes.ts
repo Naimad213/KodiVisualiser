@@ -73,8 +73,8 @@ export function javaStatement(change: Change): string {
   const target = javaTarget(change.group, change.field);
   const { type } = change.field;
   if (change.value === null) return `${target} = null;`;
-  // The enum's own class is not known here, so the line is left for the user to finish.
-  if (type === "enum") return `// ${target} = <the enum's class>.${change.value};`;
+  // The enum's own class is not known here, so this is a comment for the user to finish by hand.
+  if (type === "enum") return `// ${target}: set to ${change.value} (write it as EnumClass.${change.value})`;
   return `${target} = ${literal(type, change.value)};`;
 }
 

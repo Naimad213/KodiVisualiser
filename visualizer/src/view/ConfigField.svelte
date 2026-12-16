@@ -45,7 +45,9 @@
 
   /** The value first seen from this robot, if the field has been edited since. */
   const first = $derived(link.initial.get(field.id));
-  const edited = $derived(first !== undefined && first !== null && first !== value);
+  const edited = $derived(first !== undefined && first !== value);
+  /** The protocol cannot send null, so a value that started as null cannot be put back from here. */
+  const canReset = $derived(first !== undefined && first !== null);
   const reset = () => {
     if (first !== undefined && first !== null) link.patch(field.id, first);
   };
@@ -57,9 +59,9 @@
     {#if edited}
       <button
         class="reset"
-        disabled={!live || pendingValue}
-        title="Back to {first}"
-        aria-label="Reset {name} to {first}"
+        disabled={!live || pendingValue || !canReset}
+        title={canReset ? `Back to ${first}` : "It started as null, which the app cannot send"}
+        aria-label={canReset ? `Reset ${name} to ${first}` : `${name} started as null and cannot be reset here`}
         onclick={reset}
       >
         <Undo2 size={14} aria-hidden="true" />

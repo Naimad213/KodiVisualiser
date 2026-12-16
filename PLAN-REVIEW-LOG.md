@@ -229,3 +229,16 @@ Verification: `npm run check`, `npm test`, `npm run build`, `gradlew :core:test 
 ## Wording note, 2026-12-15
 
 Earlier entries mention Pedro Pathing because the first plan was built on it. That wording is superseded: the app plans and simulates KodiPursuit only, and Pedro Pathing is credited in NOTICE and the README for the borrowed helpers.
+
+## Code inspection of Dashboard annotations and OpMode control, 2026-12-16
+
+Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `aa261b8`, head the commit before the fixes. Result: REVISE.
+
+| Id | Severity | Finding | Disposition |
+|---|---|---|---|
+| R1 | medium | A value that started as null had no reset button and was skipped by Reset all | Partly: the protocol cannot send null, so the button shows, disabled, with the reason, and the Changes box says so |
+| R2 | medium | Two apps could both pass the state check before either command ran | Accepted: the check and the SDK call now run under a separate command lock; a test holds one init inside the SDK while a second arrives |
+| R3 | medium | Copy as Java wrote enum changes as an unusable comment | Partly: the enum's class is not known to the app, so the line stays a comment, now saying what to write, and the Changes box says so |
+| R4 | low | The robot refused OpMode names over 200 characters while the app accepted any | Accepted: both sides use 1000, with a fixture |
+
+It found no code copied from Panels. 207 web tests and 46 Java tests pass after the fixes, which were not inspected again. Not verified: the OpMode calls against a real OpModeManager on a Control Hub.

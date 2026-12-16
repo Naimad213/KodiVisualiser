@@ -23,6 +23,8 @@ final class Messages {
     static final int PROTOCOL_VERSION = 1;
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
     private static final int MAX_DEPTH = 8;
+    /** The longest OpMode name accepted; the app checks the same number. */
+    static final int MAX_OPMODE_NAME = 1000;
     private static final BigDecimal MAX_SAFE = BigDecimal.valueOf(9007199254740991L);
 
     private Messages() {
@@ -98,7 +100,7 @@ final class Messages {
             message.action = action.getAsString();
             JsonElement name = raw.get("name");
             if (message.action.equals("init")) {
-                if (!isString(name) || name.getAsString().isEmpty() || name.getAsString().length() > 200) {
+                if (!isString(name) || name.getAsString().isEmpty() || name.getAsString().length() > MAX_OPMODE_NAME) {
                     throw new Invalid("name must be the OpMode's name");
                 }
                 message.name = name.getAsString();

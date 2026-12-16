@@ -53,7 +53,7 @@ public class OpModeHubTest {
     }
 
     /** An SDK stand-in: it moves through INIT, RUNNING and STOPPED like the real one. */
-    private static final class Robot implements OpModeControl {
+    private static class Robot implements OpModeControl {
         String name = "";
         Status status = Status.STOPPED;
         String refuse;
@@ -209,5 +209,51 @@ public class OpModeHubTest {
         robot.status = OpModeControl.Status.RUNNING;
         link.changed();
         assertEquals(1, other.count("opModes"));
+    }
+
+    /** Two apps send init at once; the robot must be asked once, and the other told to stop it first. */
+    @Test
+    public void letsOnlyOneOfTwoSimultaneousInitsThrough() throws Exception {
+        final java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        final Robot slow = new Robot() {
+            @Override
+            public void init(String opMode) throws Failed {
+                inside.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    throw new Failed("interrupted");
+                }
+                super.init(opMode);
+            }
+        };
+        link.setControl(slow);
+        final Fake one = new Fake();
+        final Fake two = new Fake();
+        hello(one);
+        hello(two);
+        Thread first = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                hub.receive(one, "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"init\",\"name\":\"Drive\"}");
+            }
+        });
+        first.start();
+        inside.await();
+        Thread second = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                hub.receive(two, "{\"type\":\"opMode\",\"requestId\":2,\"action\":\"init\",\"name\":\"Auto Blue\"}");
+            }
+        });
+        second.start();
+        Thread.sleep(150);
+        release.countDown();
+        first.join(5000);
+        second.join(5000);
+        assertEquals(Arrays.asList("init Drive"), slow.calls);
+        assertEquals("ok", code(one.last("opModeResult")));
+        assertEquals("bad_state", code(two.last("opModeResult")));
     }
 }

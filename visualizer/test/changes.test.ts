@@ -59,7 +59,7 @@ describe("Java for changed values", () => {
     expect(line("double", "NaN")).toBe("Drive.v = Double.NaN;");
     expect(line("string", 'say "hi"\n')).toBe('Drive.v = "say \\"hi\\"\\n";');
     expect(line("string", null)).toBe("Drive.v = null;");
-    expect(line("enum", "LEFT")).toBe("// Drive.v = <the enum's class>.LEFT;");
+    expect(line("enum", "LEFT")).toBe("// Drive.v: set to LEFT (write it as EnumClass.LEFT)");
   });
 
   it("joins one line per change", () => {

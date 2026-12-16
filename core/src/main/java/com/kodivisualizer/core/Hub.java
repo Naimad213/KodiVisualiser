@@ -32,6 +32,8 @@ final class Hub {
     private final Log log;
     private final OpModeLink opModes;
     private final Object lock = new Object();
+    /** Orders OpMode commands. Separate from `lock`, so SDK callbacks can still publish while one runs. */
+    private final Object commands = new Object();
     private final Set<Client> ready = new LinkedHashSet<>();
     private long revision;
     private String signature;
@@ -143,6 +145,14 @@ final class Hub {
                     "This robot has no OpMode control."));
             return;
         }
+        // The state check and the call are one step, or two apps could both pass the check.
+        synchronized (commands) {
+            runOpModeCommand(client, message, control);
+        }
+        publishOpModes();
+    }
+
+    private void runOpModeCommand(Client client, Messages.Client message, OpModeControl control) {
         try {
             OpModeControl.Status status = control.state().status;
             if (message.action.equals("init")) {
@@ -175,7 +185,6 @@ final class Hub {
             client.send(Messages.opModeResult(message.requestId, ErrorCode.APPLY_FAILED,
                     "The robot could not do that."));
         }
-        publishOpModes();
     }
 
     /** Walk the config again and tell clients what changed. */

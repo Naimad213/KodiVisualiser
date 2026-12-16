@@ -76,6 +76,8 @@
       <h2 class="plain">{changes.length} {changes.length === 1 ? "value" : "values"} changed</h2>
       <p class="hint">
         Edits made here are lost when the robot restarts. Copy them as Java to keep them.
+        {#if changes.some((c) => c.initial === null)}A value that started as null cannot be reset here.{/if}
+        {#if changes.some((c) => c.field.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
       </p>
       <textarea bind:this={box} readonly rows={Math.min(6, changes.length)} value={java} aria-label="Changed values as Java"></textarea>
       <div class="row">
