@@ -4,30 +4,37 @@
  * robot runs one of these per velocity axis, about every 10 ms.
  */
 export class KF {
-  #q: number;
-  #r: number;
+  #q = 0;
+  #r = 0;
   #p = 1;
-  #x: number;
+  #x = 0;
 
   constructor(q: number, r: number, initial: number) {
-    this.#q = q;
-    this.#r = r;
-    this.#x = initial;
+    this.setNoise(q, r);
+    this.#x = Number.isFinite(initial) ? initial : 0;
   }
 
   setNoise(q: number, r: number): void {
-    this.#q = q;
-    this.#r = r;
+    this.#q = Number.isFinite(q) ? Math.max(0, q) : 0;
+    this.#r = Number.isFinite(r) ? Math.max(0, r) : 0;
   }
 
   reset(value: number): void {
-    this.#x = value;
+    this.#x = Number.isFinite(value) ? value : 0;
     this.#p = 1;
   }
 
   update(measurement: number): number {
+    if (!Number.isFinite(measurement)) return this.#x;
     this.#p += this.#q;
-    const gain = this.#p / (this.#p + this.#r);
+    const denominator = this.#p + this.#r;
+    if (denominator <= 0) {
+      // No noise at all: the measurement is the truth (0 / 0 would poison the state).
+      this.#x = measurement;
+      this.#p = 0;
+      return this.#x;
+    }
+    const gain = this.#p / denominator;
     this.#x += gain * (measurement - this.#x);
     this.#p = (1 - gain) * this.#p;
     return this.#x;

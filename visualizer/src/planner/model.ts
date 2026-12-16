@@ -104,10 +104,28 @@ function figures<T extends object>(defaults: Readonly<T>, raw: unknown): T {
   return out as T;
 }
 
+const MAX_FILE_BYTES = 512 * 1024;
+const MAX_WAYPOINTS = 500;
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function sanitizeJson(_key: string, value: unknown): unknown {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const clean: Fields = {};
+    for (const [k, v] of Object.entries(value as Fields)) {
+      if (!FORBIDDEN_KEYS.has(k)) clean[k] = v;
+    }
+    return clean;
+  }
+  return value;
+}
+
 export function parsePath(text: string): LoadResult {
+  if (text.length > MAX_FILE_BYTES) {
+    return { ok: false, error: "This file is too large to open." };
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(text, sanitizeJson);
   } catch {
     return { ok: false, error: "This file isn't valid JSON." };
   }
@@ -123,7 +141,7 @@ export function parsePath(text: string): LoadResult {
     return { ok: false, error: "The file has no start pose." };
   }
   const heading = (p: Fields) => p.heading === null || p.heading === undefined || isNumber(p.heading);
-  if (!Array.isArray(waypoints) || !waypoints.every((p) => place(p) && heading(p))) {
+  if (!Array.isArray(waypoints) || waypoints.length > MAX_WAYPOINTS || !waypoints.every((p) => place(p) && heading(p))) {
     return { ok: false, error: "The file has a waypoint without a position." };
   }
   const doc = {

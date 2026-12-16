@@ -50,6 +50,8 @@ const TRAIL_STEP = 12;
 const TRAIL_JUMP = 600;
 /** An OpMode command with no answer after this long stops showing as waiting. */
 const OPMODE_WAIT_MS = 10_000;
+/** A config patch with no answer after this long stops showing as pending. */
+const PATCH_WAIT_MS = 10_000;
 
 export class RobotConnection {
   state = $state<LinkState>("off");
@@ -99,6 +101,10 @@ export class RobotConnection {
   #requestId = 0;
   #opModeRequest: number | null = null;
   #opModeTimer: ReturnType<typeof setTimeout> | null = null;
+  #patchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  #reconnecting = false;
+  #pendingTelemetry: (ServerMessage & { type: "telemetry" }) | null = null;
+  #rafId: number | null = null;
 
   constructor(
     create: (url: string) => Socket = (url) =>
@@ -114,6 +120,7 @@ export class RobotConnection {
     if (url !== this.#url) this.#forgetRobot();
     this.#url = url;
     this.#attempts = 0;
+    this.#reconnecting = false;
     this.problem = null;
     this.#open();
   }
@@ -131,6 +138,18 @@ export class RobotConnection {
     if (this.state !== "live") return false;
     const requestId = ++this.#requestId;
     this.#setStatus(id, { kind: "pending", requestId });
+    const prevTimer = this.#patchTimers.get(id);
+    if (prevTimer) clearTimeout(prevTimer);
+    this.#patchTimers.set(
+      id,
+      setTimeout(() => {
+        this.#patchTimers.delete(id);
+        const cur = this.statuses.get(id);
+        if (cur?.kind === "pending" && cur.requestId === requestId) {
+          this.#setStatus(id, { kind: "error", message: "No answer from the robot." });
+        }
+      }, PATCH_WAIT_MS),
+    );
     this.#send({
       type: "patchConfig",
       requestId,
@@ -143,7 +162,9 @@ export class RobotConnection {
 
   /** Choose and initialise an OpMode, start the initialised one, or stop the running one. */
   runOpMode(action: "init" | "start" | "stop", name?: string): boolean {
-    if (this.state !== "live" || this.opModeBusy) return false;
+    if (this.state !== "live") return false;
+    if (action !== "stop" && this.opModeBusy) return false;
+    if (this.#opModeTimer) clearTimeout(this.#opModeTimer);
     const requestId = ++this.#requestId;
     this.#opModeRequest = requestId;
     this.opModeBusy = true;
@@ -225,6 +246,7 @@ export class RobotConnection {
     this.latencyMs = null;
     const delay = RETRY_MS[Math.min(this.#attempts, RETRY_MS.length - 1)];
     this.#attempts++;
+    this.#reconnecting = true;
     this.#retry = setTimeout(() => this.#open(), delay);
   }
 
@@ -253,7 +275,8 @@ export class RobotConnection {
           return;
         }
         this.#attempts = 0;
-        this.#forgetRobot();
+        this.#forgetRobot(this.#reconnecting);
+        this.#reconnecting = false;
         this.server = `${message.server} ${message.version}`;
         this.state = "live";
         this.problem = null;
@@ -294,6 +317,13 @@ export class RobotConnection {
         // A newer edit of the same field is still waiting; keep showing that.
         const latest =
           status?.kind === "pending" && status.requestId === message.requestId;
+        if (latest) {
+          const t = this.#patchTimers.get(message.id);
+          if (t) {
+            clearTimeout(t);
+            this.#patchTimers.delete(message.id);
+          }
+        }
         if (message.ok) {
           this.values = new Map(this.values).set(message.id, message.value);
           if (latest) this.#setStatus(message.id, { kind: "saved" });
@@ -306,14 +336,7 @@ export class RobotConnection {
         break;
       }
       case "telemetry":
-        this.lastTelemetry = this.#now();
-        this.timeMs = message.timeMs;
-        this.seq = message.seq;
-        this.entries = message.entries;
-        if (message.pose) {
-          this.poseSeq = message.seq;
-          this.#move(message.pose);
-        }
+        this.#scheduleTelemetry(message);
         break;
       case "path":
         this.paths = message.paths;
@@ -332,6 +355,34 @@ export class RobotConnection {
         if (message.code === "protocol_mismatch") this.#mismatch(message.message);
         else this.problem = message.message;
         break;
+    }
+  }
+
+  #scheduleTelemetry(message: ServerMessage & { type: "telemetry" }): void {
+    this.#pendingTelemetry = message;
+    if (typeof requestAnimationFrame !== "function") {
+      this.#flushTelemetry();
+      return;
+    }
+    if (this.#rafId === null) {
+      this.#rafId = requestAnimationFrame(() => {
+        this.#rafId = null;
+        this.#flushTelemetry();
+      });
+    }
+  }
+
+  #flushTelemetry(): void {
+    const message = this.#pendingTelemetry;
+    if (!message) return;
+    this.#pendingTelemetry = null;
+    this.lastTelemetry = this.#now();
+    this.timeMs = message.timeMs;
+    this.seq = message.seq;
+    this.entries = message.entries;
+    if (message.pose) {
+      this.poseSeq = message.seq;
+      this.#move(message.pose);
     }
   }
 
@@ -368,13 +419,13 @@ export class RobotConnection {
     );
   }
 
-  /** A new robot, or the same one restarted: nothing old still holds. */
-  #forgetRobot(): void {
+  /** A new robot, or the same one restarted: nothing old still holds (except initial baseline across brief drops). */
+  #forgetRobot(preserveInitial = false): void {
     this.revision = 0;
     this.groups = [];
     this.values = new Map();
     this.statuses = new Map();
-    this.initial = new Map();
+    if (!preserveInitial) this.initial = new Map();
     this.hasOpModes = false;
     this.opModes = [];
     this.opMode = { name: null, status: "STOPPED" };
@@ -401,6 +452,13 @@ export class RobotConnection {
   #clearTimers(): void {
     if (this.#retry) clearTimeout(this.#retry);
     if (this.#pinger) clearInterval(this.#pinger);
+    for (const timer of this.#patchTimers.values()) clearTimeout(timer);
+    this.#patchTimers.clear();
+    if (this.#rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.#rafId);
+      this.#rafId = null;
+    }
+    this.#pendingTelemetry = null;
     this.#retry = this.#pinger = null;
   }
 }

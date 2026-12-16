@@ -23,6 +23,19 @@ export interface MockServer {
   close(): Promise<void>;
 }
 
+function isLocalOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // non-browser clients (e.g. CLI tests)
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
   const robot = new MockRobot();
   // Loopback only: the mock is for the computer it runs on.
@@ -30,6 +43,7 @@ export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
     host: "127.0.0.1",
     port,
     maxPayload: MAX_FRAME_BYTES,
+    verifyClient: (info: { origin: string }) => isLocalOrigin(info.origin),
   });
   const ready = new Set<WebSocket>();
   let sentRevision = robot.revision;

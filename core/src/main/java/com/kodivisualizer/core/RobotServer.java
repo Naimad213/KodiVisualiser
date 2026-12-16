@@ -121,6 +121,7 @@ final class RobotServer extends NanoWSD {
 
     /** Remembers which socket each handler thread serves, so it can be cut. */
     private static final class Runner implements AsyncRunner {
+        private static final int MAX_CONNECTIONS = 16;
         static final ThreadLocal<ClientHandler> CURRENT = new ThreadLocal<>();
         private final Set<ClientHandler> running = ConcurrentHashMap.newKeySet();
         private final ThreadFactory threads = daemon("kodi-client");
@@ -132,6 +133,11 @@ final class RobotServer extends NanoWSD {
 
         @Override
         public void exec(final ClientHandler handler) {
+            if (running.size() >= MAX_CONNECTIONS) {
+                log.warn("rejecting client: reached max " + MAX_CONNECTIONS + " concurrent connections");
+                handler.close();
+                return;
+            }
             running.add(handler);
             threads.newThread(new Runnable() {
                 @Override

@@ -98,8 +98,9 @@ public final class RobotApp {
     private static List<Class<?>> findConfigClasses(Context context) {
         List<Class<?>> found = new ArrayList<>();
         ClassLoader loader = RobotApp.class.getClassLoader();
+        DexFile dex = null;
         try {
-            DexFile dex = new DexFile(context.getPackageCodePath());
+            dex = new DexFile(context.getPackageCodePath());
             Enumeration<String> names = dex.entries();
             while (names.hasMoreElements()) {
                 String name = names.nextElement();
@@ -118,6 +119,13 @@ public final class RobotApp {
             }
         } catch (IOException e) {
             ROBOT_LOG.warn("could not look for config classes: " + e);
+        } finally {
+            if (dex != null) {
+                try {
+                    dex.close();
+                } catch (IOException ignored) {
+                }
+            }
         }
         return found;
     }

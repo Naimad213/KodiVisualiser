@@ -29,7 +29,9 @@ final class ConfigTree {
     /** A static field is level 1; members deeper than this are left out. */
     private static final int MAX_DEPTH = 4;
     private static final String[] SYSTEM_PACKAGES = {
-            "java.", "javax.", "android.", "androidx.", "dalvik.", "kotlin."
+            "java.", "javax.", "sun.", "com.sun.", "android.", "androidx.", "com.android.",
+            "com.google.", "dalvik.", "kotlin.", "kotlinx.", "com.qualcomm.",
+            "org.firstinspires.", "fi.iki.", "org.opencv."
     };
 
     private final Log log;
@@ -278,7 +280,8 @@ final class ConfigTree {
             for (Field field : actual.getFields()) {
                 int modifiers = field.getModifiers();
                 if (Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers)
-                        || Modifier.isTransient(modifiers) || field.isSynthetic()) {
+                        || Modifier.isTransient(modifiers) || field.isSynthetic()
+                        || ConfigAnnotations.isIgnored(field)) {
                     continue;
                 }
                 field.setAccessible(true);

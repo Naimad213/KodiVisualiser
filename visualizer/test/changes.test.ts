@@ -67,4 +67,13 @@ describe("Java for changed values", () => {
       javaLines([change(drive.fields[0], 1.5), change(drive.fields[1], 3)]),
     ).toBe("Drive.kP = 1.5;\nDrive.gear = 3;");
   });
+
+  it("blocks Java code injection via malformed types, identifiers, or enum newlines", () => {
+    const evilGroup: ConfigGroup = { id: "a.Drive;Runtime.exec()", name: "Drive", fields: [] };
+    expect(javaClass(evilGroup)).not.toContain(";");
+    expect(javaClass(evilGroup)).not.toContain("(");
+    expect(javaStatement(change(field(["v"], "double"), "toString"))).toBe("Drive.v = 0.0;");
+    expect(javaStatement(change(field(["v"], "long"), "1;System.exit(0)"))).toBe("Drive.v = 0L;");
+    expect(javaStatement(change(field(["v"], "enum"), "A\nRuntime.getRuntime();"))).not.toContain("\n");
+  });
 });

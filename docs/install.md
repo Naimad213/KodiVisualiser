@@ -78,8 +78,9 @@ The page has no password, like FTC Dashboard, so use it on the robot's own Wi-Fi
 
 ## 3. Send the robot's position
 
-With KodiPursuit, which works in millimeters from where the robot starts
-(`Point` and `MotionState` are in `org.firstinspires.ftc.teamcode.kodi.utils`,
+With KodiPursuit's `KodiRobot`, `robot.update()` already calls `KodiVisualizer.poseFromStart(...)`, sends `rawSpeed`, `filteredSpeed`, and `pathStatus`, and calls `KodiVisualizer.update()` automatically—just set `.startPose(900, 300, 90)` on `KodiRobot.Builder`.
+
+If you use the lower-level classes without `KodiRobot` (`Point` and `MotionState` are in `org.firstinspires.ftc.teamcode.kodi.utils`,
 `KodiRobot` in `...kodi.wrappers`, `MyRobot` in `...templates`):
 
 ```java

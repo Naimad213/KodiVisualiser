@@ -67,8 +67,11 @@ export const DEFAULT_DRIVE: Readonly<DriveModel> = {
 /** The values that must be above 0 before the follower will move. */
 const REQUIRED = [
   "hV",
+  "hA",
   "vV",
+  "vA",
   "rV",
+  "rA",
   "targetR",
   "targetT",
   "toleranceXY",

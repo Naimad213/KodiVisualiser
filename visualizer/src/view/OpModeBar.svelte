@@ -66,7 +66,7 @@
     <button class="btn primary" disabled={status !== "INIT" || link.opModeBusy} onclick={() => link.runOpMode("start")}>
       <CirclePlay size={15} aria-hidden="true" /> Start
     </button>
-    <button class="btn" disabled={stopped || link.opModeBusy} onclick={() => link.runOpMode("stop")}>
+    <button class="btn" disabled={stopped && !link.opModeBusy} onclick={() => link.runOpMode("stop")}>
       <CircleStop size={15} aria-hidden="true" /> Stop
     </button>
 

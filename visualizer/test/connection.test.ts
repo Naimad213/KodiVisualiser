@@ -271,6 +271,38 @@ describe("OpMode control", () => {
     expect(link.values.get("a.Drive/kP")).toBe(9);
     expect(link.initial.get("a.Drive/kP")).toBe(1);
   });
+
+  it("preserves the initial baseline across a brief reconnect", () => {
+    goLive(1);
+    expect(link.initial.get("a.Drive/kP")).toBe(1);
+    socket().drop();
+    tick(500);
+    socket().open();
+    socket().say({ type: "hello", protocol: 1, server: "test", version: "1" });
+    socket().say({
+      type: "configSchema",
+      revision: 1,
+      groups: [
+        {
+          id: "a.Drive",
+          name: "Drive",
+          fields: [{ id: "a.Drive/kP", path: ["kP"], type: "double", value: 9 }],
+        },
+      ],
+    });
+    expect(link.initial.get("a.Drive/kP")).toBe(1);
+    expect(link.values.get("a.Drive/kP")).toBe(9);
+  });
+
+  it("allows stop even while another OpMode command is waiting", () => {
+    goLive();
+    expect(link.runOpMode("init", "Drive")).toBe(true);
+    expect(link.opModeBusy).toBe(true);
+    expect(link.runOpMode("start")).toBe(false);
+    expect(link.runOpMode("stop")).toBe(true);
+    const last = socket().sent.at(-1)!;
+    expect(last).toMatchObject({ type: "opMode", action: "stop" });
+  });
 });
 
 describe("recording a run", () => {

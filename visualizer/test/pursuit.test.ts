@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Simulation } from "../src/pursuit/sim";
 import { DEFAULT_DRIVE, TUNED, missing, type PursuitParams } from "../src/pursuit/params";
-import { followPoint, mecanumMix, wrapAngleDeg } from "../src/pursuit/math";
+import { followPoint, glide, mecanumMix, wrapAngleDeg } from "../src/pursuit/math";
+import { KF } from "../src/pursuit/kalman";
 
 interface Recorded {
   name: string;
@@ -61,11 +62,30 @@ describe("the port drives like the Java follower", () => {
 describe("pursuit pieces", () => {
   it("refuses to move until the required values are set", () => {
     const zero = Object.fromEntries(Object.keys(TUNED).map((k) => [k, 0])) as unknown as PursuitParams;
-    expect(missing(zero)).toBe("hV, vV, rV, targetR, targetT, toleranceXY, toleranceR");
+    expect(missing(zero)).toBe("hV, hA, vV, vA, rV, rA, targetR, targetT, toleranceXY, toleranceR");
     const sim = new Simulation();
     sim.start([{ x: 500, y: 0, theta: NaN }], zero);
     expect(sim.status).toBe("NOT_TUNED");
     expect(sim.step(zero, DEFAULT_DRIVE)).toMatchObject({ x: 0, y: 0, powerX: 0, powerY: 0 });
+  });
+
+  it("predicts zero glide when deceleration is zero or negative", () => {
+    expect(glide(12, -34, 0, 800, 800, 0, 0)).toEqual([12, -34]);
+    expect(glide(12, -34, 45, 800, 800, -500, -500)).toEqual([12, -34]);
+  });
+
+  it("does not hide a non-finite position behind a made-up one", () => {
+    const [x, y] = glide(Number.NaN, 5, 0, 100, 100, 2000, 3000);
+    expect(Number.isNaN(x)).toBe(true);
+    expect(y).toBeCloseTo(5 + (100 * 100) / (2 * 2000), 9);
+  });
+
+  it("keeps the Kalman filter finite with no noise or a bad reading, like the Java KF", () => {
+    const quiet = new KF(0, 0, 0);
+    expect(quiet.update(42)).toBe(42);
+    expect(quiet.update(100)).toBe(100);
+    expect(quiet.update(Number.NaN)).toBe(100);
+    expect(Number.isFinite(quiet.update(7))).toBe(true);
   });
 
   it("looks further ahead the further it is from the line", () => {

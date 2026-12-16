@@ -74,6 +74,9 @@ final class WebApp {
                 response.addHeader("Cache-Control", path.startsWith(ROOT + "/assets/")
                         ? "max-age=31536000, immutable"
                         : "no-cache");
+                response.addHeader("X-Frame-Options", "DENY");
+                response.addHeader("Content-Security-Policy", "frame-ancestors 'none'");
+                response.addHeader("X-Content-Type-Options", "nosniff");
                 return response;
             }
         };

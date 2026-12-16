@@ -114,7 +114,7 @@ export function robotToField(right: number, forward: number, heading: number): P
 }
 
 function axisGlide(velocity: number, decel: number): number {
-  if (!Number.isFinite(velocity) || !Number.isFinite(decel)) return 0;
+  if (!Number.isFinite(velocity) || !Number.isFinite(decel) || decel <= 0) return 0;
   const used = Math.max(MIN_DECEL, decel);
   const distance = (Math.sign(velocity) * velocity * velocity) / (2 * used);
   return clamp(distance, -MAX_GLIDE_MM, MAX_GLIDE_MM);

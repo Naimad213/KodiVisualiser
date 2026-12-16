@@ -1,8 +1,11 @@
 /** Java for the KodiPursuit follower. */
 import type { PathDoc } from "./model";
 
-/** At most three decimals, with no trailing zeros, as a literal Java accepts. */
+/** At most three decimals for normal values, keeping small non-zero values (like kalmanQ) from rounding to 0. */
 function number(value: number): string {
+  if (value !== 0 && Number.isFinite(value) && Math.abs(value) < 0.001) {
+    return String(Number(value.toPrecision(4)));
+  }
   const rounded = Math.round(value * 1000) / 1000;
   // A huge value overflows when scaled for rounding; it has no decimals anyway.
   const text = String(Number.isFinite(rounded) ? rounded : value);

@@ -20,7 +20,13 @@
     placeholder = "",
   }: Props = $props();
 
-  const shown = $derived(value === null ? "" : String(Math.round(value * 1000) / 1000));
+  const shown = $derived(
+    value === null
+      ? ""
+      : value !== 0 && Number.isFinite(value) && Math.abs(value) < 0.001
+        ? String(Number(value.toPrecision(4)))
+        : String(Math.round(value * 1000) / 1000),
+  );
 
   function commit(input: HTMLInputElement) {
     const text = input.value.trim();

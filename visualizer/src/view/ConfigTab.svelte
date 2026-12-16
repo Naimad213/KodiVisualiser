@@ -33,7 +33,14 @@
   }
 
   let search = $state("");
-  let closed = $state<Record<string, boolean>>({});
+  let closed = $state.raw<ReadonlySet<string>>(new Set());
+
+  function toggleGroup(id: string, currentlyOpen: boolean) {
+    const next = new Set(closed);
+    if (currentlyOpen) next.add(id);
+    else next.delete(id);
+    closed = next;
+  }
 
   const shown = $derived.by(() => {
     const wanted = search.trim().toLowerCase();
@@ -93,10 +100,10 @@
   {/if}
 
   {#each shown as group (group.id)}
-    {@const open = search !== "" || !closed[group.id]}
+    {@const open = search !== "" || !closed.has(group.id)}
     <section>
       <h2>
-        <button aria-expanded={open} onclick={() => (closed[group.id] = open)} title={group.id}>
+        <button aria-expanded={open} onclick={() => toggleGroup(group.id, open)} title={group.id}>
           <span class="chevron" class:open><ChevronRight size={16} aria-hidden="true" /></span>
           {group.name}
           <span class="count">{group.fields.length}</span>

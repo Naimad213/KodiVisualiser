@@ -97,6 +97,17 @@ describe("path files", () => {
     expect(fileName("auto.kodi.json")).toBe("auto.kodi.json");
     expect(fileName("auto.json")).toBe("auto.kodi.json");
   });
+
+  it("strips prototype-polluting keys from imported path files", () => {
+    const text =
+      '{"format":"kodi-path","version":2,"__proto__":{"polluted":true},"constructor":{"bad":1},"start":{"x":0,"y":0,"heading":0,"__proto__":{"x":1}},"waypoints":[{"x":10,"y":20,"prototype":{"y":2}}]}';
+    const doc = load(text);
+    expect(Object.prototype.hasOwnProperty.call(doc, "__proto__")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(doc, "constructor")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(doc.start, "__proto__")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(doc.waypoints[0], "prototype")).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });
 
 describe("export", () => {
@@ -126,5 +137,10 @@ describe("export", () => {
     const code = exportJava(doc, false);
     expect(code).not.toContain("KodiConfig");
     expect(code).toContain("follower.goTo(600, 600, 90)\n        .goTo(0.123, 1200)\n        .execute();");
+  });
+
+  it("preserves small non-zero values such as kalmanQ", () => {
+    const code = exportJava({ ...doc, pursuit: { ...doc.pursuit, kalmanQ: 0.0004 } }, true);
+    expect(code).toContain("KodiConfig.kalmanQ = 0.0004;");
   });
 });

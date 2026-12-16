@@ -30,24 +30,35 @@ export function changedFields(
   return out;
 }
 
+const JAVA_IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const SAFE_INT = /^-?\d+$/;
+
+function safeIdent(part: string): string {
+  return JAVA_IDENT.test(part) ? part : part.replace(/[^A-Za-z0-9_$]/g, "_");
+}
+
 /** The Java class name as written in source: the last package part, `$` as a dot. */
 export function javaClass(group: ConfigGroup): string {
-  return group.id.slice(group.id.lastIndexOf(".") + 1).replaceAll("$", ".");
+  return group.id
+    .slice(group.id.lastIndexOf(".") + 1)
+    .split("$")
+    .map(safeIdent)
+    .join(".");
 }
 
 /** `Drive.pid.kP`, or `Arm.positions[2]` for an array element. */
 export function javaTarget(group: ConfigGroup, field: ConfigField): string {
   return field.path.reduce(
-    (text, part) => (/^\d+$/.test(part) ? `${text}[${part}]` : `${text}.${part}`),
+    (text, part) => (/^\d+$/.test(part) ? `${text}[${part}]` : `${text}.${safeIdent(part)}`),
     javaClass(group),
   );
 }
 
-const NON_FINITE: Record<string, [string, string]> = {
+const NON_FINITE: Record<string, [string, string]> = Object.assign(Object.create(null), {
   NaN: ["Float.NaN", "Double.NaN"],
   Infinity: ["Float.POSITIVE_INFINITY", "Double.POSITIVE_INFINITY"],
   "-Infinity": ["Float.NEGATIVE_INFINITY", "Double.NEGATIVE_INFINITY"],
-};
+});
 
 function literal(type: FieldType, value: Exclude<WireValue, null>): string {
   if (type === "string") {
@@ -56,14 +67,31 @@ function literal(type: FieldType, value: Exclude<WireValue, null>): string {
       .replaceAll('"', '\\"')
       .replaceAll("\n", "\\n")
       .replaceAll("\r", "\\r")
-      .replaceAll("\t", "\\t");
+      .replaceAll("\t", "\\t")
+      .replaceAll("\b", "\\b")
+      .replaceAll("\f", "\\f")
+      .replaceAll("\0", "\\0");
     return `"${escaped}"`;
   }
-  if (type === "long") return `${value}L`;
+  if (type === "boolean") {
+    return value === true ? "true" : "false";
+  }
+  if (type === "long") {
+    const s = String(value);
+    return SAFE_INT.test(s) ? `${s}L` : "0L";
+  }
+  if (type === "int") {
+    const n = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : 0;
+    return String(n);
+  }
   if (type === "float" || type === "double") {
-    const special = typeof value === "string" ? NON_FINITE[value] : undefined;
-    if (special) return special[type === "float" ? 0 : 1];
-    return type === "float" ? `${value}f` : String(value);
+    if (typeof value === "string" && Object.hasOwn(NON_FINITE, value)) {
+      return NON_FINITE[value][type === "float" ? 0 : 1];
+    }
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return type === "float" ? `${value}f` : String(value);
+    }
+    return type === "float" ? "0.0f" : "0.0";
   }
   return String(value);
 }
@@ -74,7 +102,10 @@ export function javaStatement(change: Change): string {
   const { type } = change.field;
   if (change.value === null) return `${target} = null;`;
   // The enum's own class is not known here, so this is a comment for the user to finish by hand.
-  if (type === "enum") return `// ${target}: set to ${change.value} (write it as EnumClass.${change.value})`;
+  if (type === "enum") {
+    const clean = safeIdent(String(change.value).replace(/[\r\n]/g, ""));
+    return `// ${target}: set to ${clean} (write it as EnumClass.${clean})`;
+  }
   return `${target} = ${literal(type, change.value)};`;
 }
 
