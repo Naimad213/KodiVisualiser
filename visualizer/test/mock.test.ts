@@ -5,7 +5,7 @@ import type { ClientMessage, ServerMessage } from "../src/protocol/messages";
 import { parseServerMessage } from "../src/protocol/validate";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
-const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
+const TUNING = "org.firstinspires.ftc.teamcode.kodi.utils.KodiConfig";
 
 let server: MockServer;
 let socket: WebSocket;

@@ -5,9 +5,10 @@ import com.kodivisualizer.KodiVisualizer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-import org.firstinspires.ftc.teamcode.kodi.MotionState;
-import org.firstinspires.ftc.teamcode.kodi.PathStatus;
-import org.firstinspires.ftc.teamcode.kodi.Point;
+import org.firstinspires.ftc.teamcode.kodi.utils.MotionState;
+import org.firstinspires.ftc.teamcode.kodi.utils.PathStatus;
+import org.firstinspires.ftc.teamcode.kodi.utils.Point;
+import org.firstinspires.ftc.teamcode.templates.MyRobot;
 
 /**
  * Shows a KodiPursuit robot in KodiVisualizer: its pose on the field, its raw and

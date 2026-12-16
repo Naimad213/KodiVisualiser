@@ -78,7 +78,9 @@ The page has no password, like FTC Dashboard, so use it on the robot's own Wi-Fi
 
 ## 3. Send the robot's position
 
-With KodiPursuit, which works in millimeters from where the robot starts:
+With KodiPursuit, which works in millimeters from where the robot starts
+(`Point` and `MotionState` are in `org.firstinspires.ftc.teamcode.kodi.utils`,
+`KodiRobot` in `...kodi.wrappers`, `MyRobot` in `...templates`):
 
 ```java
 // Once: where the robot starts on the field, in millimeters, and which way it faces,

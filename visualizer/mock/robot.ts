@@ -22,7 +22,7 @@ import type {
 import { coerceValue } from "../src/protocol/values";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
-const TUNING = "org.firstinspires.ftc.teamcode.util.KodiConfig";
+const TUNING = "org.firstinspires.ftc.teamcode.kodi.utils.KodiConfig";
 
 const START: StartPose = { x: 900, y: 600, heading: 90 };
 

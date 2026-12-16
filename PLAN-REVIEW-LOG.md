@@ -242,3 +242,7 @@ Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `aa261b8
 | R4 | low | The robot refused OpMode names over 200 characters while the app accepted any | Accepted: both sides use 1000, with a fixture |
 
 It found no code copied from Panels. 207 web tests and 46 Java tests pass after the fixes, which were not inspected again. Not verified: the OpMode calls against a real OpModeManager on a Control Hub.
+
+## KodiPursuit package move, 2026-12-17
+
+The KodiPursuit tree moved `Point`, `MotionState`, `PathStatus` and `PursuitParams` to `kodi.utils`. `examples/KodiSample.java` and the mock robot's config group id were updated. The Java golden files were recorded again from the revised classes: both came out byte for byte the same, so the TypeScript ports still match. The sample compiled against the revised tree in a scratch FtcRobotController. The KodiPursuit working tree had `MathUtil` package-private while `KodiTuner` imports it from another package, so that tree did not compile on its own; the check made `MathUtil` public in the scratch copy only.
