@@ -27,6 +27,17 @@ The user asked for the visualizer to work for calibration as well, with the robo
 - The field draws the follower's working (the line A to B, the closest point, the point it steers at, the targetR circle) while the Geometry or Tune tab is open.
 - Limits: the recorded-speed preview filters the speed, where the robot filters each direction, and holds each telemetry reading for the robot's 100 Hz steps. The simulation has no inertia, so glide cannot be calibrated in it, only on the robot.
 
+## Change of 2026-12-16: Dashboard annotations and OpMode control
+
+The user pointed to the FTControl Panels project and asked for `@Config` to work properly for live tuning, for OpMode selection to be added, and for the rest to stay. The choice made with the user: learn from Panels and write fresh code (its licence is non-commercial and requires the licence to travel with copied code, which would not fit this Apache 2.0 repository), and credit FTControl in the README and NOTICE.
+
+- Finding: KodiPursuit's `KodiConfig` uses FTC Dashboard's `@Config`, which the library ignored, so the Config tab would have been empty on the user's robot. `ConfigAnnotations` now recognises, by class name and with no dependency, this library's `@Config`, Dashboard's `@Config`, and Panels' `@Configurable` (with its `@IgnoreConfigurable` on classes and fields). A name in the annotation's `value` is used as the group name.
+- Protocol 1 gains messages, so older apps and robots keep working with each other: `opMode` (app to robot: `init` with a name, `start`, `stop`, each with a request id), `opModes` (robot to app: the list and the active OpMode's name and status `INIT`, `RUNNING` or `STOPPED`, sent on hello and after every change) and `opModeResult`. New error codes: `unknown_opmode`, `bad_state`, `unsupported`. Fixtures are shared by both test suites.
+- The hub checks the rules itself: init needs a listed name and a stopped robot, start needs an initialised OpMode, stop is always allowed. It calls the OpMode control outside its lock, because the SDK may call back while it waits.
+- The Android module implements `OpModeControl` with the SDK's `OpModeManagerImpl`, `RegisteredOpModes` and the manager's notifications, and attaches again whenever the robot restarts through `@OnCreateEventLoop`. The SDK's idle OpMode counts as stopped. The harness and the mock robot have stand-ins.
+- The app shows an OpMode bar under the top bar when the robot sends its OpModes: a grouped list, the status, Init, Start and Stop. In the Config tab it shows the values changed since the connection began with Copy as Java and Reset all, and a reset button on each changed value.
+- Not verified: anything on a Control Hub, including the OpMode calls against a real OpModeManager.
+
 ## Change of 2026-12-10: millimeters everywhere
 
 At the user's request every length is in millimeters. This replaces "inches" wherever the text below still says it:

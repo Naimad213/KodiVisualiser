@@ -66,6 +66,16 @@ for a plain field if your loop calls `KodiVisualizer.update()`, or if the field 
 Change values inside your config objects rather than replacing the objects while an
 OpMode runs. An edit that lands on a replaced object is reported as failed.
 
+If your classes already use FTC Dashboard's `@Config` (KodiPursuit's `KodiConfig`
+does) or Panels' `@Configurable`, they show up in the Config tab as they are. Both
+are recognised by name, so nothing extra is added to your app. A field can be left
+out with Panels' `@IgnoreConfigurable`.
+
+The app also lists the robot's OpModes under the top bar. Pick one, press Init,
+then Start, and Stop to end it. Starting an OpMode from the app runs the robot's
+motors just as the Driver Station does, so check that the area is clear first.
+The page has no password, like FTC Dashboard, so use it on the robot's own Wi-Fi.
+
 ## 3. Send the robot's position
 
 With KodiPursuit, which works in millimeters from where the robot starts:

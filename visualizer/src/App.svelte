@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { AppState, provideApp } from "./view/app.svelte";
   import Field from "./view/Field.svelte";
+  import OpModeBar from "./view/OpModeBar.svelte";
   import PlaybackBar from "./view/PlaybackBar.svelte";
   import SidePanel from "./view/SidePanel.svelte";
   import TopBar from "./view/TopBar.svelte";
@@ -51,6 +52,7 @@
 
 <div class="shell">
   <TopBar />
+  <OpModeBar />
   <main class="stage" aria-label="Field">
     <Field />
   </main>
@@ -63,9 +65,10 @@
     display: grid;
     height: 100dvh;
     grid-template-columns: minmax(0, 1fr) 24rem;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "top top"
+      "ops side"
       "stage side"
       "play side";
   }
@@ -88,8 +91,8 @@
       height: auto;
       min-height: 100dvh;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 70vw auto auto;
-      grid-template-areas: "top" "stage" "play" "side";
+      grid-template-rows: auto auto 70vw auto auto;
+      grid-template-areas: "top" "ops" "stage" "play" "side";
     }
   }
 </style>

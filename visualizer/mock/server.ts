@@ -68,7 +68,13 @@ export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
     if (robot.takePathsChanged()) {
       broadcast({ type: "path", paths: robot.paths() });
     }
+    if (robot.takeOpModesChanged()) broadcast(opModes());
   };
+  const opModes = (): ServerMessage => ({
+    type: "opModes",
+    opModes: robot.opModes(),
+    active: robot.active(),
+  });
 
   const receive = (socket: WebSocket, data: RawData, binary: boolean) => {
     const parsed = binary
@@ -100,11 +106,17 @@ export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
       ready.add(socket);
       send(socket, schema());
       send(socket, { type: "path", paths: robot.paths() });
+      send(socket, opModes());
       return;
     }
     if (!ready.has(socket)) return;
     if (message.type === "ping") {
       send(socket, { type: "pong", t: message.t });
+      return;
+    }
+    if (message.type === "opMode") {
+      send(socket, robot.command(message));
+      publishConfig();
       return;
     }
     send(socket, robot.patch(message));

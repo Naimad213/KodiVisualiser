@@ -51,6 +51,11 @@ public class ProtocolTest {
             JsonObject expected = json(text).getAsJsonObject();
             Messages.Client message = Messages.parse(text);
             assertEquals(expected.get("type").getAsString(), message.type);
+            if (message.type.equals("opMode")) {
+                assertEquals(expected.get("requestId").getAsLong(), message.requestId);
+                assertEquals(expected.get("action").getAsString(), message.action);
+                assertEquals(expected.has("name") ? expected.get("name").getAsString() : null, message.name);
+            }
             if (message.type.equals("patchConfig")) {
                 assertEquals(expected.get("requestId").getAsLong(), message.requestId);
                 assertEquals(expected.get("revision").getAsLong(), message.revision);
@@ -142,6 +147,18 @@ public class ProtocolTest {
                 41, 2050, new double[] {1435.1, 209.55, Math.PI / 2}, entries)));
         assertSame("server/telemetry-no-pose.json", Messages.telemetry(new TelemetryHub.Frame(
                 42, 2100, null, new ArrayList<String[]>())));
+
+        List<OpModeControl.Entry> opModes = Arrays.asList(
+                new OpModeControl.Entry("Auto Blue", "Match", "AUTONOMOUS"),
+                new OpModeControl.Entry("Drive", "Match", "TELEOP"));
+        assertSame("server/opmodes.json", Messages.opModes(opModes,
+                new OpModeControl.State("Drive", OpModeControl.Status.INIT)));
+        assertSame("server/opmodes-idle.json", Messages.opModes(
+                new ArrayList<OpModeControl.Entry>(),
+                new OpModeControl.State("", OpModeControl.Status.STOPPED)));
+        assertSame("server/opmode-result-ok.json", Messages.opModeResult(9, null, null));
+        assertSame("server/opmode-result-error.json",
+                Messages.opModeResult(10, ErrorCode.BAD_STATE, "Initialize an OpMode first."));
 
         Map<String, double[][]> paths = new LinkedHashMap<>();
         paths.put("auto", new double[][] {{1422.4, 203.2}, {1422.4, 914.4}, {1028.7, 1219.2}});

@@ -46,5 +46,25 @@
   {
     "name": "patch with numeric id",
     "frame": "{\"type\":\"patchConfig\",\"requestId\":1,\"revision\":1,\"id\":5,\"value\":1}"
+  },
+  {
+    "name": "opMode without action",
+    "frame": "{\"type\":\"opMode\",\"requestId\":1}"
+  },
+  {
+    "name": "opMode with an unknown action",
+    "frame": "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"explode\"}"
+  },
+  {
+    "name": "init without a name",
+    "frame": "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"init\"}"
+  },
+  {
+    "name": "init with an empty name",
+    "frame": "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"init\",\"name\":\"\"}"
+  },
+  {
+    "name": "opMode without request id",
+    "frame": "{\"type\":\"opMode\",\"action\":\"stop\"}"
   }
 ]

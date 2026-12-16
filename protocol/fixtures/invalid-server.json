@@ -30,5 +30,21 @@
   {
     "name": "failed patch without error",
     "frame": "{\"type\":\"patchResult\",\"requestId\":1,\"id\":\"a\",\"ok\":false}"
+  },
+  {
+    "name": "opModes with an unknown status",
+    "frame": "{\"type\":\"opModes\",\"opModes\":[],\"active\":{\"name\":null,\"status\":\"PAUSED\"}}"
+  },
+  {
+    "name": "opModes with an unknown flavor",
+    "frame": "{\"type\":\"opModes\",\"opModes\":[{\"name\":\"a\",\"group\":\"\",\"flavor\":\"SYSTEM\"}],\"active\":{\"name\":null,\"status\":\"STOPPED\"}}"
+  },
+  {
+    "name": "opModes without active",
+    "frame": "{\"type\":\"opModes\",\"opModes\":[]}"
+  },
+  {
+    "name": "opModeResult without ok",
+    "frame": "{\"type\":\"opModeResult\",\"requestId\":1}"
   }
 ]

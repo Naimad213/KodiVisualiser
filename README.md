@@ -55,7 +55,14 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
 * Watch the robot, the trail it has driven and any path your code sends with
   `KodiVisualizer.path` or `pathFromStart`.
 * Edit booleans, numbers, strings and enums, including fields inside objects and
-  arrays. A value shows as saved only after the robot confirms it.
+  arrays, while the robot runs. A value shows as saved only after the robot
+  confirms it. Classes marked with this library's `@Config`, FTC Dashboard's
+  `@Config` or Panels' `@Configurable` all show up, so existing classes such as
+  KodiPursuit's `KodiConfig` need no changes.
+* See which values you changed, reset one or all of them, and copy the changes as
+  Java lines, since an edit made while testing is lost when the robot restarts.
+* Choose an OpMode, initialize it, start it and stop it from the app, with its
+  status shown, like the Driver Hub.
 * Place `goTo` waypoints and watch how the pursuit follower drives them, with its
   lookahead, braking and tolerances. Change any tuning value and the run updates.
 * Calibrate on the Tune tab. Load the tuner's test paths (forward, strafe, turn,
@@ -136,3 +143,9 @@ team. [NOTICE](NOTICE) lists the details.
   License 2.0. Thank you to the Pedro Pathing team and to the visualizer's authors.
 * **FTC Dashboard** is the model for how the library hooks into the FTC SDK and for
   `@Config` tuning.
+* **FTControl Panels**, by Lazar of team 19234 ByteForce, inspired the OpMode
+  control and the list of changed values. Based on FTControl, bylazar.com:
+  [ftcontrol/ftcontrol-panels](https://github.com/ftcontrol/ftcontrol-panels),
+  [docs](https://ftcontrol.bylazar.com). No FTControl code was copied; the
+  OpMode control and `@Configurable` support were written fresh against the public
+  FTC SDK.

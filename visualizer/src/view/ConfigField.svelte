@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, LoaderCircle } from "@lucide/svelte";
+  import { Check, LoaderCircle, Undo2 } from "@lucide/svelte";
   import type { ConfigField, WireValue } from "../protocol/messages";
   import { editToSend } from "../protocol/values";
   import { useApp } from "./app.svelte";
@@ -42,10 +42,30 @@
   }
 
   const pendingValue = $derived(status?.kind === "pending");
+
+  /** The value first seen from this robot, if the field has been edited since. */
+  const first = $derived(link.initial.get(field.id));
+  const edited = $derived(first !== undefined && first !== null && first !== value);
+  const reset = () => {
+    if (first !== undefined && first !== null) link.patch(field.id, first);
+  };
 </script>
 
 <div class="field" class:rejected={status?.kind === "error"}>
-  <label for="config-{field.id}">{name}<small>{field.type}</small></label>
+  <div class="name">
+    <label for="config-{field.id}">{name}<small>{field.type}</small></label>
+    {#if edited}
+      <button
+        class="reset"
+        disabled={!live || pendingValue}
+        title="Back to {first}"
+        aria-label="Reset {name} to {first}"
+        onclick={reset}
+      >
+        <Undo2 size={14} aria-hidden="true" />
+      </button>
+    {/if}
+  </div>
 
   <div class="control">
     {#if field.type === "boolean"}
@@ -121,9 +141,39 @@
     background: var(--bad-soft);
   }
 
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+  }
+
   label {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .reset {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--accent);
+    cursor: pointer;
+  }
+
+  .reset:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
+
+  .reset:disabled {
+    cursor: not-allowed;
+    color: var(--ink-soft);
   }
 
   small {

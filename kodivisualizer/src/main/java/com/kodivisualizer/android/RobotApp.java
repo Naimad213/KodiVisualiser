@@ -3,14 +3,17 @@ package com.kodivisualizer.android;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.kodivisualizer.Config;
+import com.kodivisualizer.core.ConfigAnnotations;
 import com.kodivisualizer.core.Engine;
 import com.kodivisualizer.core.Log;
 import com.kodivisualizer.core.Store;
 import com.qualcomm.robotcore.util.RobotLog;
 import com.qualcomm.robotcore.util.WebHandlerManager;
 
+import com.qualcomm.ftccommon.FtcEventLoop;
+
 import org.firstinspires.ftc.ftccommon.external.OnCreate;
+import org.firstinspires.ftc.ftccommon.external.OnCreateEventLoop;
 import org.firstinspires.ftc.ftccommon.external.WebHandlerRegistrar;
 
 import java.io.IOException;
@@ -33,6 +36,7 @@ public final class RobotApp {
             "dalvik.", "java.", "javax.", "kotlin.", "kotlinx.", "fi.iki.", "org.opencv."
     };
     private static boolean scanned;
+    private static final OpModes OP_MODES = new OpModes();
 
     private static final Log ROBOT_LOG = new Log() {
         @Override
@@ -61,6 +65,12 @@ public final class RobotApp {
             scan.setDaemon(true);
             scan.start();
         }
+    }
+
+    /** The robot (re)started: use its OpMode manager to list and run OpModes. */
+    @OnCreateEventLoop
+    public static void onCreateEventLoop(Context context, FtcEventLoop eventLoop) {
+        OP_MODES.attach(eventLoop);
     }
 
     @WebHandlerRegistrar
@@ -98,7 +108,7 @@ public final class RobotApp {
                 }
                 try {
                     Class<?> type = Class.forName(name, false, loader);
-                    if (type.isAnnotationPresent(Config.class)) {
+                    if (ConfigAnnotations.isConfig(type)) {
                         found.add(type);
                     }
                 } catch (ClassNotFoundException | LinkageError | RuntimeException e) {
@@ -107,7 +117,7 @@ public final class RobotApp {
                 }
             }
         } catch (IOException e) {
-            ROBOT_LOG.warn("could not look for @Config classes: " + e);
+            ROBOT_LOG.warn("could not look for config classes: " + e);
         }
         return found;
     }

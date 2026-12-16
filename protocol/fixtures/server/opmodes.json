@@ -1,0 +1,19 @@
+{
+  "type": "opModes",
+  "opModes": [
+    {
+      "name": "Auto Blue",
+      "group": "Match",
+      "flavor": "AUTONOMOUS"
+    },
+    {
+      "name": "Drive",
+      "group": "Match",
+      "flavor": "TELEOP"
+    }
+  ],
+  "active": {
+    "name": "Drive",
+    "status": "INIT"
+  }
+}

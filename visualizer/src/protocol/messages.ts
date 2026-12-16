@@ -32,14 +32,23 @@ export interface RobotPath { id: string; points: [number, number][] }  // field 
 
 export type ErrorCode =
   | 'unknown_field' | 'bad_type' | 'out_of_range' | 'bad_option'
-  | 'apply_failed' | 'stale_schema' | 'bad_message' | 'protocol_mismatch';
+  | 'apply_failed' | 'stale_schema' | 'bad_message' | 'protocol_mismatch'
+  | 'unknown_opmode' | 'bad_state' | 'unsupported';
+
+export type OpModeStatus = 'INIT' | 'RUNNING' | 'STOPPED';
+export type OpModeFlavor = 'TELEOP' | 'AUTONOMOUS';
+export interface OpModeEntry { name: string; group: string; flavor: OpModeFlavor }
+/** The OpMode that is initialised or running; `name` is null when none is. */
+export interface ActiveOpMode { name: string | null; status: OpModeStatus }
 
 export interface ProtocolError { code: ErrorCode; message: string }
 
 export type ClientMessage =
   | { type: 'hello'; protocol: number }
   | { type: 'ping'; t: number }
-  | { type: 'patchConfig'; requestId: number; revision: number; id: string; value: Exclude<WireValue, null> };
+  | { type: 'patchConfig'; requestId: number; revision: number; id: string; value: Exclude<WireValue, null> }
+  | { type: 'opMode'; requestId: number; action: 'init'; name: string }
+  | { type: 'opMode'; requestId: number; action: 'start' | 'stop' };
 
 export type ServerMessage =
   | { type: 'hello'; protocol: number; server: string; version: string }
@@ -50,4 +59,7 @@ export type ServerMessage =
   | { type: 'patchResult'; requestId: number; id: string; ok: false; error: ProtocolError }
   | { type: 'telemetry'; seq: number; timeMs: number; pose?: Pose; entries: TelemetryEntry[] }
   | { type: 'path'; paths: RobotPath[] }   // replaces the whole set
+  | { type: 'opModes'; opModes: OpModeEntry[]; active: ActiveOpMode }   // the whole list and state, again after each change
+  | { type: 'opModeResult'; requestId: number; ok: true }
+  | { type: 'opModeResult'; requestId: number; ok: false; error: ProtocolError }
   | { type: 'error'; code: ErrorCode; message: string };

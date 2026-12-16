@@ -1,0 +1,9 @@
+{
+  "type": "opModeResult",
+  "requestId": 10,
+  "ok": false,
+  "error": {
+    "code": "bad_state",
+    "message": "Initialize an OpMode first."
+  }
+}

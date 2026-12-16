@@ -25,6 +25,16 @@ visualizer/public/fields:
 - state/project.svelte.ts: made generic, and no longer tied to Svelte context.
 
 ------------------------------------------------------------------------
+FTControl Panels
+
+Based on FTControl, bylazar.com. Original repository:
+https://github.com/ftcontrol/ftcontrol-panels (FTControl License v1.0,
+Copyright (c) 2025 bylazar.com). The OpMode control and the support for
+Panels' @Configurable annotation were designed after reading it. No FTControl
+code or assets were copied into this project; the implementation was written
+fresh against the public FTC SDK.
+
+------------------------------------------------------------------------
 KodiPursuit
 
 visualizer/src/pursuit is a port to TypeScript of the PursuitController, KodiPID,

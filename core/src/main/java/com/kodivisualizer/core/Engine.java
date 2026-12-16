@@ -13,6 +13,7 @@ public final class Engine {
     public static final Engine INSTANCE = new Engine();
 
     public final TelemetryHub telemetry = new TelemetryHub();
+    private final OpModeLink opModes = new OpModeLink();
 
     private Log log = Log.STDERR;
     private Store store;
@@ -46,12 +47,22 @@ public final class Engine {
         tree().setClasses(classes);
     }
 
+    /** Let the app list, initialise, start and stop OpModes. Pass null to take it away. */
+    public void setOpModeControl(OpModeControl control) {
+        opModes.setControl(control);
+    }
+
+    /** The OpMode list or state changed; the apps are told. */
+    public void opModesChanged() {
+        opModes.changed();
+    }
+
     /** Start the server if it is enabled and not already running. */
     public synchronized void start() {
         if (!enabled || server != null) {
             return;
         }
-        RobotServer next = new RobotServer(port, new Hub(tree(), telemetry, log), log);
+        RobotServer next = new RobotServer(port, new Hub(tree(), telemetry, opModes, log), log);
         try {
             next.open();
             server = next;

@@ -203,6 +203,76 @@ describe("connection", () => {
   });
 });
 
+describe("OpMode control", () => {
+  const modes = (status: "INIT" | "RUNNING" | "STOPPED", name: string | null): ServerMessage => ({
+    type: "opModes",
+    opModes: [{ name: "Drive", group: "Kodi", flavor: "TELEOP" }],
+    active: { name, status },
+  });
+
+  it("knows nothing until the robot sends its OpModes", () => {
+    goLive();
+    expect(link.hasOpModes).toBe(false);
+    expect(link.runOpMode("stop")).toBe(true);
+    socket().say({ type: "opModeResult", requestId: 1, ok: true });
+    socket().say(modes("STOPPED", null));
+    expect(link.hasOpModes).toBe(true);
+    expect(link.opModes.map((o) => o.name)).toEqual(["Drive"]);
+  });
+
+  it("sends a command, waits for the answer and shows why one was refused", () => {
+    goLive();
+    expect(link.runOpMode("init", "Drive")).toBe(true);
+    const sent = socket().sent.at(-1)!;
+    expect(sent).toMatchObject({ type: "opMode", action: "init", name: "Drive" });
+    expect(link.opModeBusy).toBe(true);
+    // One command at a time.
+    expect(link.runOpMode("start")).toBe(false);
+
+    socket().say({
+      type: "opModeResult",
+      requestId: sent.requestId as number,
+      ok: false,
+      error: { code: "bad_state", message: "Stop the running OpMode first." },
+    });
+    expect(link.opModeBusy).toBe(false);
+    expect(link.opModeProblem).toBe("Stop the running OpMode first.");
+    expect(link.runOpMode("start")).toBe(true);
+    expect(link.opModeProblem).toBeNull();
+  });
+
+  it("stops waiting when no answer comes, and when the connection drops", () => {
+    goLive();
+    link.runOpMode("stop");
+    tick(10_001);
+    expect(link.opModeBusy).toBe(false);
+    link.runOpMode("stop");
+    expect(link.opModeBusy).toBe(true);
+    socket().drop();
+    expect(link.opModeBusy).toBe(false);
+    expect(link.runOpMode("stop")).toBe(false);
+  });
+
+  it("forgets the old robot's OpModes on a new hello", () => {
+    goLive();
+    socket().say(modes("RUNNING", "Drive"));
+    expect(link.opMode).toEqual({ name: "Drive", status: "RUNNING" });
+    link.disconnect();
+    link.connect("ws://other:8030");
+    goLive();
+    expect(link.hasOpModes).toBe(false);
+    expect(link.opMode).toEqual({ name: null, status: "STOPPED" });
+  });
+
+  it("remembers what each value was when first seen", () => {
+    goLive();
+    expect(link.initial.get("a.Drive/kP")).toBe(1);
+    socket().say({ type: "configValues", revision: 1, values: [{ id: "a.Drive/kP", value: 9 }] });
+    expect(link.values.get("a.Drive/kP")).toBe(9);
+    expect(link.initial.get("a.Drive/kP")).toBe(1);
+  });
+});
+
 describe("recording a run", () => {
   const frame = (seq: number, x: number, withPose = true): ServerMessage => ({
     type: "telemetry",

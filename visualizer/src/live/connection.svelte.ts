@@ -5,7 +5,9 @@
  */
 import {
   PROTOCOL_VERSION,
+  type ActiveOpMode,
   type ClientMessage,
+  type OpModeEntry,
   type ConfigGroup,
   type Pose,
   type RobotPath,
@@ -46,6 +48,8 @@ const TRAIL_LIMIT = 2000;
 const TRAIL_STEP = 12;
 /** A jump this far between two poses is a reset, not driving. */
 const TRAIL_JUMP = 600;
+/** An OpMode command with no answer after this long stops showing as waiting. */
+const OPMODE_WAIT_MS = 10_000;
 
 export class RobotConnection {
   state = $state<LinkState>("off");
@@ -58,6 +62,17 @@ export class RobotConnection {
   groups = $state.raw<ConfigGroup[]>([]);
   values = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
   statuses = $state.raw<ReadonlyMap<string, FieldStatus>>(new Map());
+  /** What each value was when it was first seen from this robot, so edits can be shown and undone. */
+  initial = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
+
+  /** The robot's OpModes; empty until it sends them, and for robots that never do. */
+  opModes = $state.raw<OpModeEntry[]>([]);
+  opMode = $state.raw<ActiveOpMode>({ name: null, status: "STOPPED" });
+  /** True once the robot has sent its OpModes at all. */
+  hasOpModes = $state(false);
+  /** An OpMode command is waiting for the robot's answer. */
+  opModeBusy = $state(false);
+  opModeProblem = $state<string | null>(null);
 
   pose = $state.raw<Pose | null>(null);
   entries = $state.raw<TelemetryEntry[]>([]);
@@ -82,6 +97,8 @@ export class RobotConnection {
   /** Since when something sent has had no answer, or null. */
   #unanswered: number | null = null;
   #requestId = 0;
+  #opModeRequest: number | null = null;
+  #opModeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     create: (url: string) => Socket = (url) =>
@@ -122,6 +139,30 @@ export class RobotConnection {
       value,
     });
     return true;
+  }
+
+  /** Choose and initialise an OpMode, start the initialised one, or stop the running one. */
+  runOpMode(action: "init" | "start" | "stop", name?: string): boolean {
+    if (this.state !== "live" || this.opModeBusy) return false;
+    const requestId = ++this.#requestId;
+    this.#opModeRequest = requestId;
+    this.opModeBusy = true;
+    this.opModeProblem = null;
+    this.#opModeTimer = setTimeout(() => this.#opModeDone(requestId), OPMODE_WAIT_MS);
+    this.#send(
+      action === "init"
+        ? { type: "opMode", requestId, action, name: name ?? "" }
+        : { type: "opMode", requestId, action },
+    );
+    return true;
+  }
+
+  #opModeDone(requestId: number): void {
+    if (this.#opModeRequest !== requestId) return;
+    this.#opModeRequest = null;
+    this.opModeBusy = false;
+    if (this.#opModeTimer) clearTimeout(this.#opModeTimer);
+    this.#opModeTimer = null;
   }
 
   /** Show why a value was not sent. */
@@ -229,6 +270,11 @@ export class RobotConnection {
             group.fields.map((field): [string, WireValue] => [field.id, field.value]),
           ),
         );
+        {
+          const first = new Map(this.initial);
+          for (const [id, value] of this.values) if (!first.has(id)) first.set(id, value);
+          this.initial = first;
+        }
         // Keep what is still about a listed field, or still unanswered.
         this.statuses = new Map(
           [...this.statuses].filter(
@@ -272,6 +318,16 @@ export class RobotConnection {
       case "path":
         this.paths = message.paths;
         break;
+      case "opModes":
+        this.hasOpModes = true;
+        this.opModes = message.opModes;
+        this.opMode = message.active;
+        break;
+      case "opModeResult":
+        if (message.requestId !== this.#opModeRequest) break;
+        if (!message.ok) this.opModeProblem = message.error.message;
+        this.#opModeDone(message.requestId);
+        break;
       case "error":
         if (message.code === "protocol_mismatch") this.#mismatch(message.message);
         else this.problem = message.message;
@@ -301,6 +357,7 @@ export class RobotConnection {
   }
 
   #dropPending(): void {
+    if (this.#opModeRequest !== null) this.#opModeDone(this.#opModeRequest);
     this.statuses = new Map(
       [...this.statuses].map(([id, status]): [string, FieldStatus] => [
         id,
@@ -317,6 +374,12 @@ export class RobotConnection {
     this.groups = [];
     this.values = new Map();
     this.statuses = new Map();
+    this.initial = new Map();
+    this.hasOpModes = false;
+    this.opModes = [];
+    this.opMode = { name: null, status: "STOPPED" };
+    this.opModeProblem = null;
+    if (this.#opModeRequest !== null) this.#opModeDone(this.#opModeRequest);
     this.pose = null;
     this.entries = [];
     this.paths = [];

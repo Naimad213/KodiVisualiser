@@ -9,9 +9,12 @@ import { KF } from "../src/pursuit/kalman";
 import { STEP_SECONDS, Simulation, type Sample } from "../src/pursuit/sim";
 import { seeded } from "../src/tuning/series";
 import type {
+  ActiveOpMode,
+  ClientMessage,
   ConfigField,
   ConfigGroup,
   FieldType,
+  OpModeEntry,
   RobotPath,
   ServerMessage,
   WireValue,
@@ -56,7 +59,16 @@ interface Definition {
   max?: number;
 }
 
+/** The OpModes the pretend robot offers. Only the autonomous one drives. */
+const OPMODES: OpModeEntry[] = [
+  { name: "Auto Pursuit", group: "Kodi", flavor: "AUTONOMOUS" },
+  { name: "Drive", group: "Kodi", flavor: "TELEOP" },
+  { name: "Pursuit Tuner", group: "Kodi", flavor: "TELEOP" },
+];
+const AUTO = "Auto Pursuit";
+
 type PatchResult = Extract<ServerMessage, { type: "patchResult" }>;
+type OpModeResult = Extract<ServerMessage, { type: "opModeResult" }>;
 type Telemetry = Extract<ServerMessage, { type: "telemetry" }>;
 
 const field = (
@@ -77,6 +89,9 @@ export class MockRobot {
   #sim!: Simulation;
   #last: Sample | null = null;
   #pathsDirty = true;
+  /** Like a robot that is already running its autonomous, so the field is alive on start. */
+  #active: ActiveOpMode = { name: AUTO, status: "RUNNING" };
+  #opModesChanged = false;
   /** A noisy speed sensor and the robot's filter over it, for the tuning charts. */
   #noise = seeded(11);
   #speedFilter = new KF(0, 0, 0);
@@ -162,9 +177,51 @@ export class MockRobot {
     return { ...head, ok: true, value: target.value };
   }
 
+  opModes(): OpModeEntry[] {
+    return OPMODES;
+  }
+
+  active(): ActiveOpMode {
+    return this.#active;
+  }
+
+  /** True once after the active OpMode changed. */
+  takeOpModesChanged(): boolean {
+    const changed = this.#opModesChanged;
+    this.#opModesChanged = false;
+    return changed;
+  }
+
+  /** The same rules the Java hub applies. */
+  command(message: Extract<ClientMessage, { type: "opMode" }>): OpModeResult {
+    const head = { type: "opModeResult" as const, requestId: message.requestId };
+    const refuse = (code: "unknown_opmode" | "bad_state", text: string): OpModeResult => ({
+      ...head,
+      ok: false,
+      error: { code, message: text },
+    });
+    const { status } = this.#active;
+    if (message.action === "init") {
+      if (!OPMODES.some((o) => o.name === message.name)) {
+        return refuse("unknown_opmode", "No OpMode has that name.");
+      }
+      if (status !== "STOPPED") return refuse("bad_state", "Stop the running OpMode first.");
+      this.#active = { name: message.name, status: "INIT" };
+      if (message.name === AUTO) this.#restart();
+    } else if (message.action === "start") {
+      if (status !== "INIT") return refuse("bad_state", "Initialize an OpMode first.");
+      this.#active = { ...this.#active, status: "RUNNING" };
+    } else {
+      this.#active = { name: null, status: "STOPPED" };
+    }
+    this.#opModesChanged = true;
+    return { ...head, ok: true };
+  }
+
   /** Advance the simulation, in the follower's own 10 ms steps. */
   step(milliseconds: number): void {
     this.#uptime += milliseconds;
+    if (this.#active.status !== "RUNNING" || this.#active.name !== AUTO) return;
     if (!this.#value(DRIVE, "running")) return;
     // A stalled computer should not turn into a burst of catching up.
     this.#owed = Math.min(this.#owed + milliseconds / 1000, 0.5);
@@ -212,6 +269,7 @@ export class MockRobot {
       timeMs: Math.round(this.#uptime),
       pose: { x: at.x, y: at.y, heading: ((START.heading + sim.heading) * Math.PI) / 180 },
       entries: [
+        { key: "OpMode", value: `${this.#active.name ?? "none"} ${this.#active.status.toLowerCase()}` },
         { key: "Pathing", value: status },
         { key: "Waypoint", value: String(sample?.index ?? 0) },
         { key: "Dist to Target", value: `${(sample?.dist ?? 0).toFixed(1)} mm` },

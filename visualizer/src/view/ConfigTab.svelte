@@ -1,11 +1,36 @@
 <script lang="ts">
-  import { ChevronRight } from "@lucide/svelte";
+  import { ChevronRight, Copy, Undo2 } from "@lucide/svelte";
+  import { changedFields, javaLines } from "../live/changes";
   import { useApp } from "./app.svelte";
   import mark from "../brand/kodikas-mark-magenta.svg";
   import ConfigField from "./ConfigField.svelte";
 
   const app = useApp();
   const link = app.link;
+
+  const changes = $derived(changedFields(link.groups, link.initial, link.values));
+  const java = $derived(javaLines(changes));
+  let copied = $state<"yes" | "no" | null>(null);
+  let box = $state<HTMLTextAreaElement | undefined>();
+
+  /** The clipboard API needs https; the robot's page is plain http, so fall back to selecting the text. */
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(java);
+      copied = "yes";
+    } catch {
+      box?.focus();
+      box?.select();
+      copied = document.execCommand("copy") ? "yes" : "no";
+    }
+    setTimeout(() => (copied = null), 2500);
+  }
+
+  function resetAll() {
+    for (const change of changes) {
+      if (change.initial !== null) link.patch(change.field.id, change.initial);
+    }
+  }
 
   let search = $state("");
   let closed = $state<Record<string, boolean>>({});
@@ -45,6 +70,25 @@
       <p class="hint" role="status">Disconnected. These are the last values received.</p>
     {/if}
   </div>
+
+  {#if changes.length > 0}
+    <section class="changes" aria-label="Changed values">
+      <h2 class="plain">{changes.length} {changes.length === 1 ? "value" : "values"} changed</h2>
+      <p class="hint">
+        Edits made here are lost when the robot restarts. Copy them as Java to keep them.
+      </p>
+      <textarea bind:this={box} readonly rows={Math.min(6, changes.length)} value={java} aria-label="Changed values as Java"></textarea>
+      <div class="row">
+        <button class="btn" onclick={copy}><Copy size={15} aria-hidden="true" /> Copy as Java</button>
+        <button class="btn" disabled={link.state !== "live"} onclick={resetAll}>
+          <Undo2 size={15} aria-hidden="true" /> Reset all
+        </button>
+        <span class="hint" role="status">
+          {#if copied === "yes"}Copied.{:else if copied === "no"}Press Ctrl+C to copy the selected text.{/if}
+        </span>
+      </div>
+    </section>
+  {/if}
 
   {#each shown as group (group.id)}
     {@const open = search !== "" || !closed[group.id]}
@@ -97,6 +141,37 @@
 
   section {
     border-bottom: 1px solid var(--line);
+  }
+
+  .changes {
+    display: grid;
+    gap: 0.45rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--live-soft);
+  }
+
+  .changes textarea {
+    width: 100%;
+    resize: vertical;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.82rem;
+  }
+
+  .changes .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  h2.plain {
+    font-family: var(--display);
+    font-size: 1.15rem;
+    font-weight: 400;
   }
 
   h2 button {

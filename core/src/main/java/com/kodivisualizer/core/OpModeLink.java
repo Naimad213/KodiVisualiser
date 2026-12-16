@@ -1,0 +1,31 @@
+package com.kodivisualizer.core;
+
+/**
+ * Joins the OpMode control, which the robot app supplies late, to the hub, which
+ * is created when the server starts. Either may arrive first.
+ */
+final class OpModeLink {
+    private volatile OpModeControl control;
+    private volatile Hub hub;
+
+    OpModeControl control() {
+        return control;
+    }
+
+    void setControl(OpModeControl control) {
+        this.control = control;
+        changed();
+    }
+
+    void attach(Hub hub) {
+        this.hub = hub;
+    }
+
+    /** The list or the state changed; tell the apps. */
+    void changed() {
+        Hub current = hub;
+        if (current != null) {
+            current.publishOpModes();
+        }
+    }
+}

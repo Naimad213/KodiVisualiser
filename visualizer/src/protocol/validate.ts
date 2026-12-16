@@ -6,8 +6,12 @@ import type {
   ClientMessage,
   ConfigField,
   ConfigGroup,
+  ActiveOpMode,
   ErrorCode,
   FieldType,
+  OpModeEntry,
+  OpModeFlavor,
+  OpModeStatus,
   Pose,
   RobotPath,
   ServerMessage,
@@ -37,7 +41,13 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "stale_schema",
   "bad_message",
   "protocol_mismatch",
+  "unknown_opmode",
+  "bad_state",
+  "unsupported",
 ];
+
+const OPMODE_STATUSES: readonly OpModeStatus[] = ["INIT", "RUNNING", "STOPPED"];
+const OPMODE_FLAVORS: readonly OpModeFlavor[] = ["TELEOP", "AUTONOMOUS"];
 
 class Invalid extends Error {}
 
@@ -97,6 +107,29 @@ function errorCode(value: unknown): ErrorCode {
     throw new Invalid("code is not a known error code");
   }
   return value as ErrorCode;
+}
+
+function opModeEntry(value: unknown, what: string): OpModeEntry {
+  const raw = object(value, what);
+  if (!OPMODE_FLAVORS.includes(raw.flavor as OpModeFlavor)) {
+    throw new Invalid(`${what}.flavor is not TELEOP or AUTONOMOUS`);
+  }
+  return {
+    name: string(raw.name, `${what}.name`),
+    group: string(raw.group, `${what}.group`),
+    flavor: raw.flavor as OpModeFlavor,
+  };
+}
+
+function activeOpMode(value: unknown): ActiveOpMode {
+  const raw = object(value, "active");
+  if (!OPMODE_STATUSES.includes(raw.status as OpModeStatus)) {
+    throw new Invalid("active.status is not a known status");
+  }
+  return {
+    name: raw.name === null ? null : string(raw.name, "active.name"),
+    status: raw.status as OpModeStatus,
+  };
 }
 
 function field(value: unknown, what: string): ConfigField {
@@ -183,6 +216,16 @@ export function parseClientMessage(text: string): Parsed<ClientMessage> {
           id: string(raw.id, "id"),
           value: patchValue(raw.value),
         };
+      case "opMode": {
+        const requestId = integer(raw.requestId, "requestId");
+        if (raw.action === "start" || raw.action === "stop") {
+          return { type: "opMode", requestId, action: raw.action };
+        }
+        if (raw.action !== "init") throw new Invalid("action must be init, start or stop");
+        const name = string(raw.name, "name");
+        if (name === "") throw new Invalid("name must be the OpMode's name");
+        return { type: "opMode", requestId, action: "init", name };
+      }
       default:
         throw new Invalid("unknown message type");
     }
@@ -252,6 +295,24 @@ export function parseServerMessage(text: string): Parsed<ServerMessage> {
       }
       case "path":
         return { type: "path", paths: list(raw.paths, "paths", robotPath) };
+      case "opModes":
+        return {
+          type: "opModes",
+          opModes: list(raw.opModes, "opModes", opModeEntry),
+          active: activeOpMode(raw.active),
+        };
+      case "opModeResult": {
+        const requestId = integer(raw.requestId, "requestId");
+        if (raw.ok === true) return { type: "opModeResult", requestId, ok: true };
+        if (raw.ok !== false) throw new Invalid("ok must be true or false");
+        const error = object(raw.error, "error");
+        return {
+          type: "opModeResult",
+          requestId,
+          ok: false,
+          error: { code: errorCode(error.code), message: string(error.message, "error.message") },
+        };
+      }
       case "error":
         return {
           type: "error",

@@ -40,6 +40,9 @@ final class Messages {
         long revision;
         String id;
         JsonElement value;
+        /** opMode: "init", "start" or "stop"; the name is set for init. */
+        String action;
+        String name;
 
         private Client(String type) {
             this.type = type;
@@ -84,6 +87,21 @@ final class Messages {
             message.value = raw.get("value");
             if (message.value == null || !message.value.isJsonPrimitive()) {
                 throw new Invalid("value must be a boolean, number or string");
+            }
+        } else if (message.type.equals("opMode")) {
+            message.requestId = integer(raw, "requestId");
+            JsonElement action = raw.get("action");
+            if (!isString(action) || !(action.getAsString().equals("init")
+                    || action.getAsString().equals("start") || action.getAsString().equals("stop"))) {
+                throw new Invalid("action must be init, start or stop");
+            }
+            message.action = action.getAsString();
+            JsonElement name = raw.get("name");
+            if (message.action.equals("init")) {
+                if (!isString(name) || name.getAsString().isEmpty() || name.getAsString().length() > 200) {
+                    throw new Invalid("name must be the OpMode's name");
+                }
+                message.name = name.getAsString();
             }
         } else {
             throw new Invalid("unknown message type");
@@ -251,6 +269,37 @@ final class Messages {
         object.addProperty("id", id);
         object.addProperty("ok", false);
         object.add("error", error);
+        return text(object);
+    }
+
+    static String opModes(List<OpModeControl.Entry> entries, OpModeControl.State state) {
+        JsonArray list = new JsonArray();
+        for (OpModeControl.Entry entry : entries) {
+            JsonObject item = new JsonObject();
+            item.addProperty("name", entry.name);
+            item.addProperty("group", entry.group);
+            item.addProperty("flavor", entry.flavor);
+            list.add(item);
+        }
+        JsonObject active = new JsonObject();
+        active.addProperty("name", state.name == null || state.name.isEmpty() ? null : state.name);
+        active.addProperty("status", state.status.name());
+        JsonObject object = message("opModes");
+        object.add("opModes", list);
+        object.add("active", active);
+        return text(object);
+    }
+
+    static String opModeResult(long requestId, ErrorCode code, String why) {
+        JsonObject object = message("opModeResult");
+        object.addProperty("requestId", requestId);
+        object.addProperty("ok", code == null);
+        if (code != null) {
+            JsonObject error = new JsonObject();
+            error.addProperty("code", code.wireName());
+            error.addProperty("message", why);
+            object.add("error", error);
+        }
         return text(object);
     }
 

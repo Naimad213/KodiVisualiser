@@ -1,7 +1,6 @@
 package com.kodivisualizer.core;
 
 import com.google.gson.JsonElement;
-import com.kodivisualizer.Config;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -44,7 +43,7 @@ final class ConfigTree {
     void setClasses(Collection<Class<?>> found) {
         List<Class<?>> annotated = new ArrayList<>();
         for (Class<?> type : found) {
-            if (type.isAnnotationPresent(Config.class)) {
+            if (ConfigAnnotations.isConfig(type)) {
                 annotated.add(type);
             }
         }
@@ -202,7 +201,7 @@ final class ConfigTree {
     }
 
     private void walkClass(Class<?> type, Snapshot snapshot) throws IllegalAccessException {
-        String display = type.getAnnotation(Config.class).value();
+        String display = ConfigAnnotations.displayName(type);
         Group group = new Group(type.getName(), display.isEmpty() ? type.getSimpleName() : display);
         Map<Object, Boolean> seen = new IdentityHashMap<>();
         // Own fields first, so that one hiding a superclass field wins.
@@ -216,7 +215,8 @@ final class ConfigTree {
         for (Field field : fields) {
             int modifiers = field.getModifiers();
             if (!Modifier.isPublic(modifiers) || !Modifier.isStatic(modifiers)
-                    || Modifier.isFinal(modifiers) || field.isSynthetic()) {
+                    || Modifier.isFinal(modifiers) || field.isSynthetic()
+                    || ConfigAnnotations.isIgnored(field)) {
                 continue;
             }
             if (!names.add(field.getName())) {

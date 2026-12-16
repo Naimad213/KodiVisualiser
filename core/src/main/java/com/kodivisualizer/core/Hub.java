@@ -30,6 +30,7 @@ final class Hub {
     private final ConfigTree tree;
     private final TelemetryHub telemetry;
     private final Log log;
+    private final OpModeLink opModes;
     private final Object lock = new Object();
     private final Set<Client> ready = new LinkedHashSet<>();
     private long revision;
@@ -38,11 +39,18 @@ final class Hub {
     private Map<String, String> sentValues = new LinkedHashMap<>();
     private long sentSeq;
     private long sentPathVersion;
+    private String sentOpModes;
 
     Hub(ConfigTree tree, TelemetryHub telemetry, Log log) {
+        this(tree, telemetry, new OpModeLink(), log);
+    }
+
+    Hub(ConfigTree tree, TelemetryHub telemetry, OpModeLink opModes, Log log) {
         this.tree = tree;
         this.telemetry = telemetry;
+        this.opModes = opModes;
         this.log = log;
+        opModes.attach(this);
     }
 
     /** Handle one text frame from a client. */
@@ -52,6 +60,18 @@ final class Hub {
             message = Messages.parse(text);
         } catch (Messages.Invalid e) {
             client.send(Messages.error(ErrorCode.BAD_MESSAGE, e.getMessage()));
+            return;
+        }
+        if (message.type.equals("opMode")) {
+            boolean known;
+            synchronized (lock) {
+                known = ready.contains(client);
+            }
+            // The SDK may wait inside these calls and call back into the hub, so
+            // no lock is held across them.
+            if (known) {
+                opModeCommand(client, message);
+            }
             return;
         }
         synchronized (lock) {
@@ -90,6 +110,72 @@ final class Hub {
             log.warn("cannot read config values: " + e);
         }
         client.send(Messages.path(telemetry.paths()));
+        OpModeControl control = opModes.control();
+        if (control != null) {
+            client.send(currentOpModes(control));
+        }
+    }
+
+    private static String currentOpModes(OpModeControl control) {
+        return Messages.opModes(control.list(), control.state());
+    }
+
+    /** Tell clients when the OpMode list or state changed. */
+    void publishOpModes() {
+        OpModeControl control = opModes.control();
+        if (control == null) {
+            return;
+        }
+        String message = currentOpModes(control);
+        synchronized (lock) {
+            if (message.equals(sentOpModes)) {
+                return;
+            }
+            sentOpModes = message;
+            broadcast(message);
+        }
+    }
+
+    private void opModeCommand(Client client, Messages.Client message) {
+        OpModeControl control = opModes.control();
+        if (control == null) {
+            client.send(Messages.opModeResult(message.requestId, ErrorCode.UNSUPPORTED,
+                    "This robot has no OpMode control."));
+            return;
+        }
+        try {
+            OpModeControl.Status status = control.state().status;
+            if (message.action.equals("init")) {
+                boolean listed = false;
+                for (OpModeControl.Entry entry : control.list()) {
+                    listed |= entry.name.equals(message.name);
+                }
+                if (!listed) {
+                    throw new Rejected(ErrorCode.UNKNOWN_OPMODE, "No OpMode has that name.");
+                }
+                if (status != OpModeControl.Status.STOPPED) {
+                    throw new Rejected(ErrorCode.BAD_STATE, "Stop the running OpMode first.");
+                }
+                control.init(message.name);
+            } else if (message.action.equals("start")) {
+                if (status != OpModeControl.Status.INIT) {
+                    throw new Rejected(ErrorCode.BAD_STATE, "Initialize an OpMode first.");
+                }
+                control.start();
+            } else {
+                control.stop();
+            }
+            client.send(Messages.opModeResult(message.requestId, null, null));
+        } catch (Rejected e) {
+            client.send(Messages.opModeResult(message.requestId, e.code, e.getMessage()));
+        } catch (OpModeControl.Failed e) {
+            client.send(Messages.opModeResult(message.requestId, ErrorCode.APPLY_FAILED, e.getMessage()));
+        } catch (RuntimeException e) {
+            log.warn("OpMode command failed: " + e);
+            client.send(Messages.opModeResult(message.requestId, ErrorCode.APPLY_FAILED,
+                    "The robot could not do that."));
+        }
+        publishOpModes();
     }
 
     /** Walk the config again and tell clients what changed. */
