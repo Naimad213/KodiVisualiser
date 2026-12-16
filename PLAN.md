@@ -6,7 +6,7 @@
 - Include a local mock WebSocket server.
 - Draw architecture diagrams with the `diagram-design` skill and design the interface with the `impeccable` skill.
 - Run all AI-written prose (README, docs, UI text, comments) through `humanizer` and `watermarks-remover`. Use only the deterministic cleanup of invisible characters from `watermarks-remover`: no model rewrite and nothing from its `stealer/` folder. Its hook stays in the default `check` mode.
-- Borrow the math and reusable code from `../Visualizer-main` (Pedro Pathing visualizer, Svelte 5 and TypeScript, Apache 2.0). Keep LICENSE and NOTICE. Build the look from zero.
+- Borrow a few helpers from the Pedro Pathing Visualizer (`../Visualizer-main`, Svelte 5 and TypeScript, Apache 2.0) and credit it. Keep LICENSE and NOTICE. Build the look from zero.
 - Ship it as a dependency that other teams import onto their robots.
 
 ## Constraints
@@ -39,7 +39,7 @@ At the user's request every length is in millimeters. This replaces "inches" whe
 
 ## Change of 2026-12-10: the planner follows KodiPursuit
 
-After version 0.1.0 was built, the user asked for the app to work only on the BIOBUZZ field and for the robot's movement to follow their own pure pursuit follower (`KodiPursuit`). Two choices were confirmed by the user: the planner is waypoints only, and the simulation starts from the tuning values in their tests. This section and the passages marked "(changed)" replace the Pedro Pathing planner described by the first approved plan. The protocol, the Java server, live telemetry and `@Config` tuning are unchanged.
+After version 0.1.0 was built, the user asked for the app to work only on the BIOBUZZ field and for the robot's movement to follow their own pure pursuit follower (`KodiPursuit`). Two choices were confirmed by the user: the planner is waypoints only, and the simulation starts from the tuning values in their tests. This section and the passages marked "(changed)" replace the curve planner described by the first approved plan: the app plans KodiPursuit waypoints only. The protocol, the Java server, live telemetry and `@Config` tuning are unchanged.
 
 ### Source of truth
 
@@ -71,7 +71,7 @@ The follower in `C:\Users\oknvs\AndroidStudioProjects\KodiPursuit`, read only: `
 
 ### Removed
 
-Bezier curves, Pedro heading modes, `.pp` files, Pedro Java and Kotlin export, the other field images, and the borrowed model, motion, project-file and code generation code with its tests. Git history keeps them. What is still borrowed: the field image, the viewport and snapping helpers, the undo history and the playback clock.
+Bezier curves, heading modes, `.pp` files, the earlier Java and Kotlin export, the other field images, and the borrowed model, motion, project-file and code generation code with its tests. Git history keeps them. What is still borrowed: the field image, the viewport and snapping helpers, the undo history and the playback clock.
 
 ## Goal
 
@@ -89,14 +89,14 @@ One tool that plans waypoint paths for the team's pure pursuit follower on the B
 
 ## Non-goals for 0.1.0
 
-(changed) Curved paths, other seasons' fields, `.pp` files, Pedro code export, obstacle or collision checks, and simulating motor inertia, battery sag, wheel slip or the Kalman filter. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
+(changed) Curved paths, other seasons' fields, other path followers, obstacle or collision checks, and simulating motor inertia, battery sag or wheel slip. The Kalman filter is simulated since the calibration change. OnBot Java classes and hot-reload tools are not supported. Phone layouts are not supported; laptop and tablet widths are.
 
 ## Starting point
 
-- (changed: see the 2026-12-10 section) The remaining borrowed code comes from the Pedro Pathing visualizer copy at `../Visualizer-main` (Apache 2.0, Svelte 5 and TypeScript). LICENSE and NOTICE come with it, and NOTICE records the changes.
+- (changed: see the 2026-12-10 section) The remaining borrowed code comes from the Pedro Pathing Visualizer (Apache 2.0, Svelte 5 and TypeScript). LICENSE and NOTICE come with it, NOTICE records the changes, and the README credits Pedro Pathing.
 - The FTC SDK hooks follow FTC Dashboard (MIT): `@OnCreate`, `@WebHandlerRegistrar`, a `DexFile` scan for annotated classes, and NanoWSD. Source: `FtcDashboard.java` in `acmerobotics/ftc-dashboard`.
 - FTC SDK on `master` is 12.0.0, compileSdk 30, minSdk 24, Java 8.
-- Pedro Pathing is at 3.0.2. `Follower.pose()` returns the current pose. Pedro coordinates are inches from the bottom-left corner, heading in radians, counterclockwise from +x; KodiVisualizer takes the same frame in millimeters. (units changed)
+- KodiPursuit reports `pose()` in millimeters from where the robot started, heading in degrees, counterclockwise. The library takes field millimeters and radians, or the start frame through `poseFromStart`. (changed)
 
 ## Layout
 
@@ -114,7 +114,7 @@ KodiVisualizer/
   kodivisualizer/           Android library: SDK lifecycle, class scan, assets
   settings.gradle, build.gradle, gradlew
   .github/workflows/        test on push, publish on version tag
-  examples/                 sample OpMode with Pedro and @Config
+  examples/                 sample OpMode with KodiPursuit and @Config
   docs/                     install guide and diagrams
 ```
 
@@ -122,7 +122,7 @@ Two Java modules so that `core` can be tested and run on a desktop with no Andro
 
 ## Borrowed and new
 
-(changed) Still borrowed from the Pedro Pathing visualizer, under `visualizer/src/core`: `view/viewport.ts`, `view/snap.ts`, `view/scene/svgPath.ts` (`polylinePath`), `utils/animation.ts`, `utils/math.ts`, `state/project.svelte.ts` (undo history, made generic) and the BIOBUZZ field image. LICENSE and NOTICE stay, and NOTICE records the changes. `visualizer/src/pursuit` is a port of the user's own KodiPursuit classes. Every component, the layout and the styling are new.
+(changed) Still borrowed from the Pedro Pathing visualizer, under `visualizer/src/lib`: `view/viewport.ts`, `view/snap.ts`, `view/scene/svgPath.ts` (`polylinePath`), `utils/animation.ts`, `utils/math.ts`, `state/project.svelte.ts` (undo history, made generic) and the BIOBUZZ field image. LICENSE and NOTICE stay, and NOTICE records the changes. `visualizer/src/pursuit` is a port of the user's own KodiPursuit classes. Every component, the layout and the styling are new.
 
 ## Protocol, version 1
 

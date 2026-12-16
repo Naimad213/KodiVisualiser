@@ -1,5 +1,5 @@
 /** The playback clock over a simulated run. */
-import { createAnimationController } from "../core/utils/animation";
+import { createAnimationController } from "../lib/utils/animation";
 
 export class Playback {
   percent = $state(0);

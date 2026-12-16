@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 type AnimationState = {
   playing: boolean;
   percent: number;

@@ -17,7 +17,7 @@ const suspect = (code) => RANGES.some(([from, to = from]) => code >= from && cod
 
 /** Borrowed or generated files, which are not ours to rewrite. */
 const SKIP = [
-  /^visualizer\/src\/core\/(?!lib\/files\/)/,
+  /^visualizer\/src\/lib\/(?!lib\/files\/)/,
   /^visualizer\/test\/(golden|fixtures)\//,
   /^visualizer\/test\/(codegen|curve|filename|io|load|mirror|motion|path-tree|project-store|settings-migration|sim-follows-render)\.test\.ts$/,
   /^visualizer\/public\/(fields|licenses)\//,

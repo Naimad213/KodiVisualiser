@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
-  import { FIELD_SIZE } from "../core/config/defaults";
+  import { FIELD_SIZE } from "../lib/config/defaults";
   import { missing, type DriveModel, type PursuitParams } from "../pursuit/params";
   import { useApp } from "./app.svelte";
   import NumberInput from "./NumberInput.svelte";

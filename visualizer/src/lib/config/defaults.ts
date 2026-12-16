@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 /**
  * The floor inside the perimeter walls, in millimeters; coordinates run from 0
  * to this. Six 609.6 mm tiles make 3657.6 mm, and the walls cover the outer

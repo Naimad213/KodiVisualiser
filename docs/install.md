@@ -1,7 +1,8 @@
 # Install KodiVisualizer
 
 You need a FtcRobotController project on FTC SDK 12.0.0, with Android Studio. The
-app plans and simulates paths for KodiPursuit; the library itself depends on
+app plans and simulates paths for KodiPursuit (it grew from the Pedro Pathing
+Visualizer, credited in the [README](../README.md#credits-and-license)); the library itself depends on
 nothing but the FTC SDK.
 
 ## 1. Add the dependency

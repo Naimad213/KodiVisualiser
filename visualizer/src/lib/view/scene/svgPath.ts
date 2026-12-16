@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 import type { BasePoint } from "../../types";
 
 const point = ({ x, y }: BasePoint) => `${x} ${y}`;

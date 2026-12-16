@@ -11,7 +11,10 @@ Apache License 2.0. Its NOTICE file reads:
   This repository has significant portions of a fork of this repository
   created by Matthew Allen, which is licensed under the Apache License 2.0.
 
-The borrowed files are in visualizer/src/core, and the BIOBUZZ field image is in
+Pedro Pathing: https://pedropathing.com
+Pedro Pathing Visualizer: https://github.com/Pedro-Pathing/Visualizer
+
+The borrowed files are in visualizer/src/lib, and the BIOBUZZ field image is in
 visualizer/public/fields:
 
 - view/viewport.ts, view/snap.ts, utils/animation.ts

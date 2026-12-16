@@ -50,6 +50,8 @@ and a rejected edit says what the robot still holds.
 
 ## Layout
 
-Field on the left, a 24rem panel (20rem below 1100px) with Path, Config and
-Telemetry tabs, playback under the field. Below 880px the panel moves under the
+Field on the left, a 24rem panel (20rem below 1100px) with Path, Geometry, Tune,
+Config and Telemetry tabs, playback under the field. Below 880px the panel moves under the
 field. Phone widths are not supported.
+
+The field image and some drawing helpers come from the Pedro Pathing Visualizer; see the README credits.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProjectStore } from "../src/core/state/project.svelte";
+import { ProjectStore } from "../src/lib/state/project.svelte";
 
 interface Doc {
   n: number;

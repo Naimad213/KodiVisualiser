@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Eraser, Grid3x3, Plus } from "@lucide/svelte";
-  import { FIELD_IMAGE, FIELD_IMAGE_OVERHANG, FIELD_SIZE, TILE_SIZE } from "../core/config/defaults";
-  import type { BasePoint } from "../core/types";
-  import { polylinePath } from "../core/view/scene/svgPath";
-  import { snapPoint } from "../core/view/snap";
-  import { createViewport } from "../core/view/viewport";
+  import { FIELD_IMAGE, FIELD_IMAGE_OVERHANG, FIELD_SIZE, TILE_SIZE } from "../lib/config/defaults";
+  import type { BasePoint } from "../lib/types";
+  import { polylinePath } from "../lib/view/scene/svgPath";
+  import { snapPoint } from "../lib/view/snap";
+  import { createViewport } from "../lib/view/viewport";
   import mark from "../brand/kodikas-mark-magenta.svg";
   import { toField, type PathDoc } from "../planner/model";
   import { useApp } from "./app.svelte";

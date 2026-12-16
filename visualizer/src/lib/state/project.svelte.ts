@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 /** Every edit is a function from one document to the next. */
 export type Command<T> = (doc: T) => T;
 

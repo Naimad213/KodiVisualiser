@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 import { FIELD_SIZE } from "../config/defaults";
 
 /** Converts field millimeters to screen pixels along one axis, and back. */

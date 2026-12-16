@@ -1,9 +1,9 @@
 /** What the whole interface shares: the path, its simulated run and the robot. */
 import { getContext, setContext } from "svelte";
-import { FIELD_SIZE } from "../core/config/defaults";
-import { ProjectStore } from "../core/state/project.svelte";
-import type { BasePoint } from "../core/types";
-import { clampFieldCoordinate } from "../core/utils/math";
+import { FIELD_SIZE } from "../lib/config/defaults";
+import { ProjectStore } from "../lib/state/project.svelte";
+import type { BasePoint } from "../lib/types";
+import { clampFieldCoordinate } from "../lib/utils/math";
 import { defaultAddress, socketUrl } from "../live/address";
 import { RobotConnection } from "../live/connection.svelte";
 import {

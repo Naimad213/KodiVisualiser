@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 import { FIELD_SIZE } from "../config/defaults";
 
 export function clamp(value: number, min: number, max: number): number {

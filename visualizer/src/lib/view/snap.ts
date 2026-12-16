@@ -1,3 +1,4 @@
+// Adapted from the Pedro Pathing Visualizer, Apache License 2.0. See NOTICE.
 import { FIELD_IMAGE_OVERHANG } from "../config/defaults";
 import type { BasePoint } from "../types";
 import { clampFieldCoordinate } from "../utils/math";

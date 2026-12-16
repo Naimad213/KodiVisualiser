@@ -124,7 +124,15 @@ npm --prefix visualizer run check:robot  # check what a running server sends
 ## Credits and license
 
 Apache License 2.0, except the Kodikas Robotics name and logo, which belong to the
-team. The field image and a few drawing helpers come from the Pedro
-Pathing Visualizer. The pursuit simulation is a port of KodiPursuit. The way the
-library hooks into the FTC SDK follows FTC Dashboard. [NOTICE](NOTICE) lists the
-details.
+team. [NOTICE](NOTICE) lists the details.
+
+* **KodiPursuit** by the Kodikas Robotics team is the follower this app plans and
+  simulates. The pursuit simulation, the velocity filter and the tuning advice are
+  ports of its classes.
+* **[Pedro Pathing](https://pedropathing.com)** and its
+  [Pedro Pathing Visualizer](https://github.com/Pedro-Pathing/Visualizer) came first.
+  This app grew from the visualizer, and the BIOBUZZ field image, the viewport,
+  snapping, undo history and playback clock are adapted from it under the Apache
+  License 2.0. Thank you to the Pedro Pathing team and to the visualizer's authors.
+* **FTC Dashboard** is the model for how the library hooks into the FTC SDK and for
+  `@Config` tuning.

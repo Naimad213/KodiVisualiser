@@ -89,13 +89,13 @@ Run on a fresh clone of commit b74dc7b unless noted.
 | `npm run build` | `dist/` produced |
 | `gradlew :core:test` | 29 of 29 passed |
 | Prose | 107 files, no invisible characters; humanizer pass recorded above |
-| Dependency | published to a local Maven folder; a fresh FtcRobotController with the repository, the dependency, the sample OpMode, the quickstart's `Constants` and `com.pedropathing:revhub:3.0.2` built with `assembleDebug`, duplicate-class check included; APK holds the classes once each and 17 web files |
+| Dependency | published to a local Maven folder; a fresh FtcRobotController with the repository, the dependency, the then Pedro-based sample OpMode and the quickstart's `Constants` built with `assembleDebug`, duplicate-class check included; APK holds the classes once each and 17 web files |
 | Both halves | `:core:runHarness` with the built app served under `/kodi/`: connected, listed the Java config classes, an edit to `radius` changed the path and motion, an array resized by robot code reloaded the schema, telemetry arrived |
 | Browser against the mock | robot moved, edits acknowledged and changed driving, out of range value rejected with a reason, mock stopped and restarted showed Reconnecting then fresh values; screenshots at 1440, 1280, 1024x768 and 768x1024 |
 | Planner by hand | added a path, dragged its end and a control point, undo and redo, scrubbed playback, exported Java; save and reopen checked through the page's own file input with 6 obstacles kept |
 | Extra | all 18 references from NanoWSD 2.3.1 and the server into NanoHTTPD exist in the copy inside `RobotCore` 12.0.0 |
 
-Not verified: anything on a Control Hub (class scan, lifecycle hooks, serving the web files), GitHub Pages and the two workflows (nothing is pushed), and the exported Java compiled against Pedro.
+Not verified: anything on a Control Hub (class scan, lifecycle hooks, serving the web files), GitHub Pages and the two workflows (nothing is pushed), and the exported Java compiled inside a KodiPursuit project.
 
 ## Code inspection, round 1, 2026-12-10
 
@@ -225,3 +225,7 @@ Fresh Codex session, read-only, effort `high`, model `gpt-6-luna`. Base `d279eb1
 The fixes have tests (181 web tests pass) and were not inspected again.
 
 Verification: `npm run check`, `npm test`, `npm run build`, `gradlew :core:test :core:compileHarnessJava`; in the browser against the mock robot the Tune tab loaded a test path, recorded the robot and charted the filter, with no console errors and no overflow at 1024x768. Not verified: a Control Hub, a recording from a real robot, the Android build after this change.
+
+## Wording note, 2026-12-15
+
+Earlier entries mention Pedro Pathing because the first plan was built on it. That wording is superseded: the app plans and simulates KodiPursuit only, and Pedro Pathing is credited in NOTICE and the README for the borrowed helpers.

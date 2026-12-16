@@ -67,3 +67,7 @@ The BIOBUZZ field image in `visualizer/public/fields`. A mock robot
 
 Readable in bright rooms, usable with a keyboard, and state never carried by
 color alone (inferred).
+
+## Credit
+
+The app grew from the Pedro Pathing Visualizer, which is credited in the README and NOTICE. The follower it plans and simulates is the team's own KodiPursuit.
