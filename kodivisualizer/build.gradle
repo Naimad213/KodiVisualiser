@@ -70,7 +70,7 @@ afterEvaluate {
                 artifactId = 'kodivisualizer'
                 pom {
                     name = 'KodiVisualizer'
-                    description = 'Live Pedro Pathing visualizer and @Config tuning for FTC robots.'
+                    description = 'Live KodiPursuit visualizer and @Config tuning for FTC robots.'
                     url = 'https://github.com/Naimad213/KodiVisualizer'
                     licenses {
                         license {

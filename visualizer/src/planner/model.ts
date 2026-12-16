@@ -114,7 +114,7 @@ export function parsePath(text: string): LoadResult {
   if (!isRecord(raw) || raw.format !== FILE_FORMAT) {
     return {
       ok: false,
-      error: "This isn't a KodiVisualizer path file. Pedro .pp files are not supported.",
+      error: "This isn't a KodiVisualizer path file. Only KodiVisualizer path files can be opened.",
     };
   }
   const { format, version, start, waypoints, pursuit, drive, ...rest } = raw;

@@ -73,8 +73,8 @@ The simulation is a port of the follower's own classes, checked against runs
 recorded from them. The simulated drive has no inertia, battery sag or wheel slip,
 so a real robot lags behind it.
 
-Not in this version: curved paths, other seasons' fields, Pedro `.pp` files and
-Pedro code export, and obstacle checks. OnBot Java classes are not supported, and
+Not in this version: curved paths, other seasons' fields, other path followers
+and obstacle checks. OnBot Java classes are not supported, and
 the layout needs a laptop or tablet.
 
 ## Before a match

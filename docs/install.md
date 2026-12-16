@@ -1,7 +1,8 @@
 # Install KodiVisualizer
 
 You need a FtcRobotController project on FTC SDK 12.0.0, with Android Studio. The
-library was checked against Pedro Pathing 3.0.2, but it does not depend on it.
+app plans and simulates paths for KodiPursuit; the library itself depends on
+nothing but the FTC SDK.
 
 ## 1. Add the dependency
 
@@ -82,13 +83,10 @@ KodiVisualizer.update();
 This assumes your localization reads `(0, 0, 0)` at the start, as in
 `AutoTemplate`. The app's exported code includes the `startAt` line.
 
-With a follower that works in field coordinates, send millimeters. Pedro Pathing
-works in inches, so multiply by 25.4:
+For a position you already have in field coordinates, send millimeters:
 
 ```java
-follower.update();
-Pose pose = follower.pose();
-KodiVisualizer.pose(pose.x() * 25.4, pose.y() * 25.4, pose.heading());
+KodiVisualizer.pose(xMm, yMm, headingRadians);
 KodiVisualizer.update();
 ```
 
