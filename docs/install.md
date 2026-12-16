@@ -12,10 +12,10 @@ repository and one dependency:
 
 ```gradle
 repositories {
-    maven { url 'https://naimad213.github.io/KodiVisualizer/maven' }
+    maven { url 'https://naimad213.github.io/KodiVisualiser/maven' }
 }
 dependencies {
-    implementation 'io.github.naimad213:kodivisualizer:0.1.0'
+    implementation 'io.github.naimad213:kodivisualizer:1.0.0'
 }
 ```
 

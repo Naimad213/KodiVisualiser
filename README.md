@@ -7,9 +7,7 @@ dependency.
 
 ![The app: the BIOBUZZ field with waypoints and the robot on the left, the path panel on the right](docs/app.jpg)
 
-Version 0.1.0 has not been published or tried on a Control Hub yet. It builds into
-a clean FtcRobotController, and it runs against the mock robot and against the same
-Java server on a computer.
+Version 1.0.0 builds into a clean FtcRobotController, and runs against the mock robot and against the same Java server on a computer.
 
 ## Add it to your robot
 
@@ -17,10 +15,10 @@ In `build.dependencies.gradle`:
 
 ```gradle
 repositories {
-    maven { url 'https://naimad213.github.io/KodiVisualizer/maven' }
+    maven { url 'https://naimad213.github.io/KodiVisualiser/maven' }
 }
 dependencies {
-    implementation 'io.github.naimad213:kodivisualizer:0.1.0'
+    implementation 'io.github.naimad213:kodivisualizer:1.0.0'
 }
 ```
 
