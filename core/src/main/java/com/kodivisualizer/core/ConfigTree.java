@@ -31,7 +31,10 @@ final class ConfigTree {
     private static final String[] SYSTEM_PACKAGES = {
             "java.", "javax.", "sun.", "com.sun.", "android.", "androidx.", "com.android.",
             "com.google.", "dalvik.", "kotlin.", "kotlinx.", "com.qualcomm.",
-            "org.firstinspires.", "fi.iki.", "org.opencv."
+            // Only the SDK's own packages: a team's code is in org.firstinspires.ftc.teamcode.
+            "org.firstinspires.ftc.robotcore.", "org.firstinspires.ftc.ftccommon.",
+            "org.firstinspires.ftc.hardware.", "org.firstinspires.ftc.vision.",
+            "fi.iki.", "org.opencv."
     };
 
     private final Log log;
