@@ -118,7 +118,7 @@
   }
 
   path.main {
-    stroke: var(--magenta-deep);
+    stroke: var(--magenta-text);
     stroke-width: 2.4;
   }
 
@@ -168,7 +168,7 @@
   }
 
   i.main {
-    border-color: var(--magenta-deep);
+    border-color: var(--magenta-text);
     border-top-width: 3px;
   }
 

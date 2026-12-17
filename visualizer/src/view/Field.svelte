@@ -359,7 +359,16 @@
     place-items: center;
   }
 
+  /* The field picture is light in both themes, so what is drawn on it keeps the light colors. */
   svg {
+    --ink: #1c1b18;
+    --ink-soft: #57524f;
+    --panel: #ffffff;
+    --line-strong: #948a90;
+    --accent: #a62f73;
+    --on-accent: #ffffff;
+    --magenta-text: #a62f73;
+    --live-ink: #3f6600;
     width: min(100cqw, 100cqh);
     height: min(100cqw, 100cqh);
     border: 2px solid var(--ink);

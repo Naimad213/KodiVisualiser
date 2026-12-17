@@ -24,6 +24,15 @@ magenta. Lime is never used for text or thin lines on white.
 
 State is never carried by color alone: each has an icon, a word or a line style.
 
+## Themes
+
+Light and dark share one set of tokens; `data-theme` on `<html>` picks the values
+(`index.html` sets it before first paint, `view/theme.svelte.ts` keeps it). The
+top bar and playback bar keep the brand colors in both. In dark, `--accent` and
+`--magenta-text` are a brighter pink (7:1 on the panel) and `--on-accent` is dark.
+The field picture is light in both themes, so `Field.svelte` pins light colors
+for what is drawn on it.
+
 ## Type
 
 Upheaval for section headings, tabs, the connection state, the playback clock and

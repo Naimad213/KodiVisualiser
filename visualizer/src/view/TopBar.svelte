@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Code, FolderOpen, Redo2, Save, Undo2 } from "@lucide/svelte";
+  import { Code, FolderOpen, Monitor, Moon, Redo2, Save, Sun, Undo2 } from "@lucide/svelte";
   import wordmark from "../brand/kodikas-wordmark.svg";
   import { useApp } from "./app.svelte";
   import ConnectionBlock from "./ConnectionBlock.svelte";
   import ExportDialog from "./ExportDialog.svelte";
+  import { nextMode, theme } from "./theme.svelte";
 
   const app = useApp();
   let picker: HTMLInputElement;
@@ -52,6 +53,21 @@
     </button>
     <input bind:this={picker} type="file" accept=".json" onchange={chosen} hidden />
   </div>
+
+  <button
+    class="btn icon"
+    onclick={() => theme.cycle()}
+    aria-label="Theme: {theme.mode}. Switch to {nextMode(theme.mode)}."
+    title="Theme: {theme.mode}"
+  >
+    {#if theme.mode === "light"}
+      <Sun size={16} aria-hidden="true" />
+    {:else if theme.mode === "dark"}
+      <Moon size={16} aria-hidden="true" />
+    {:else}
+      <Monitor size={16} aria-hidden="true" />
+    {/if}
+  </button>
 
   <ConnectionBlock />
 </header>
@@ -112,7 +128,7 @@
     padding: 0.1rem 0.5rem;
     border-radius: var(--radius);
     background: var(--lime);
-    color: var(--ink);
+    color: var(--on-lime);
     font-size: 0.8rem;
     font-weight: 700;
     text-align: center;

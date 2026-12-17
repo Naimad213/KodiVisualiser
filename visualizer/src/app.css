@@ -16,6 +16,7 @@
   --magenta-deep: #a62f73;
   --lime: #b3fa3c;
   --night: #2b2a2a;
+  --on-lime: #1c1b18;
 
   --ink: #1c1b18;
   --ink-soft: #57524f;
@@ -27,6 +28,7 @@
   --bar: var(--magenta);
   --bar-raised: var(--magenta-deep);
   --on-bar: #ffffff;
+  --bar-hover: #84225a;
 
   --accent: var(--magenta-deep);
   --accent-hover: #84225a;
@@ -42,6 +44,9 @@
   --bad: #b8231a;
   --bad-soft: #fde7e5;
 
+  /* The magenta for text, lines and borders on a surface; brighter in the dark theme. */
+  --magenta-text: var(--magenta-deep);
+
   --display: "Upheaval", "Montserrat Variable", sans-serif;
   --radius: 8px;
   --control: 2rem;
@@ -55,6 +60,30 @@
   color-scheme: light;
   accent-color: var(--accent);
   scrollbar-color: var(--line-strong) transparent;
+}
+
+/* The bars keep the brand colors in both themes; only the surfaces change. */
+:root[data-theme="dark"] {
+  --ink: #f4eff2;
+  --ink-soft: #b9afb5;
+  --line: #3a343b;
+  --line-strong: #85797f;
+  --ground: #151316;
+  --panel: #1f1c20;
+
+  --accent: #ff7ab8;
+  --accent-hover: #ff9ccb;
+  --accent-soft: #3d2032;
+  --on-accent: #1c1b18;
+  --magenta-text: #ff7ab8;
+
+  --live-ink: #b3fa3c;
+  --live-soft: #232d12;
+
+  --bad: #ff8f86;
+  --bad-soft: #432420;
+
+  color-scheme: dark;
 }
 
 * {
@@ -91,7 +120,7 @@ h2 {
   font-size: 1.3rem;
   font-weight: 400;
   line-height: 1.1;
-  color: var(--magenta-deep);
+  color: var(--magenta-text);
 }
 
 h3 {
@@ -101,7 +130,7 @@ h3 {
 
 ::selection {
   background: var(--lime);
-  color: var(--ink);
+  color: var(--on-lime);
 }
 
 :focus-visible {
@@ -205,7 +234,7 @@ input[type="checkbox"] {
 .btn[aria-pressed="true"] {
   background: var(--lime);
   border-color: var(--live-ink);
-  color: var(--ink);
+  color: var(--on-lime);
 }
 
 /* Controls that sit on the magenta bar or the dark playback bar. */
@@ -216,12 +245,12 @@ input[type="checkbox"] {
 }
 
 .on-bar .btn:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--bar-hover);
 }
 
 .on-bar .btn.primary {
   background: var(--lime);
-  color: var(--ink);
+  color: var(--on-lime);
 }
 
 .on-bar .btn.primary:hover:not(:disabled) {

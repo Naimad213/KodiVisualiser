@@ -92,7 +92,7 @@
 
   .bar :global(.btn[aria-pressed="true"]) {
     background: var(--lime);
-    color: var(--ink);
+    color: var(--on-lime);
   }
 
   .clock {
@@ -148,7 +148,7 @@
   }
 
   .block:nth-child(even) {
-    background: var(--accent-hover);
+    background: var(--bar-hover);
   }
 
   .block.selected {

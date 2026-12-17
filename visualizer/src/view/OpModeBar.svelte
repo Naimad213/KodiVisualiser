@@ -109,6 +109,7 @@
   .state.running {
     background: var(--live);
     border-color: var(--live-ink);
+    color: var(--on-lime);
   }
 
   .problem {

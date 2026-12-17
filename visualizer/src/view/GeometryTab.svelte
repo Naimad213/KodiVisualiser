@@ -170,7 +170,7 @@
   }
 
   .leg {
-    stroke: var(--magenta-deep);
+    stroke: var(--magenta-text);
     stroke-width: 5px;
     stroke-linecap: round;
   }
@@ -196,7 +196,7 @@
 
   .a {
     fill: var(--panel);
-    stroke: var(--magenta-deep);
+    stroke: var(--magenta-text);
     stroke-width: 3px;
   }
 
@@ -250,7 +250,7 @@
   }
 
   .reach-note {
-    fill: var(--magenta-deep);
+    fill: var(--magenta-text);
   }
 
   .off-note {
@@ -292,7 +292,7 @@
 
   .k-a {
     border-radius: 50%;
-    border-color: var(--magenta-deep) !important;
+    border-color: var(--magenta-text) !important;
   }
 
   .k-b {

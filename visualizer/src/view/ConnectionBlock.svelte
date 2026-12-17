@@ -82,7 +82,7 @@
 
   .state.live {
     background: var(--lime);
-    color: var(--ink);
+    color: var(--on-lime);
   }
 
   .state.waiting,

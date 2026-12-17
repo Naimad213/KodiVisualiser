@@ -86,7 +86,7 @@
   }
 
   .tabs button[aria-selected="true"] {
-    background: var(--magenta-deep);
+    background: var(--accent);
     color: var(--on-accent);
   }
 
