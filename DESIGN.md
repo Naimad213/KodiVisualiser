@@ -30,8 +30,8 @@ Light and dark share one set of tokens; `data-theme` on `<html>` picks the value
 (`index.html` sets it before first paint, `view/theme.svelte.ts` keeps it). The
 top bar and playback bar keep the brand colors in both. In dark, `--accent` and
 `--magenta-text` are a brighter pink (7:1 on the panel) and `--on-accent` is dark.
-The field picture is light in both themes, so `Field.svelte` pins light colors
-for what is drawn on it.
+The field picture is inverted in dark (gray tiles, light grid lines, hues turned
+back), and what is drawn on it uses the theme colors.
 
 ## Type
 

@@ -359,16 +359,7 @@
     place-items: center;
   }
 
-  /* The field picture is light in both themes, so what is drawn on it keeps the light colors. */
   svg {
-    --ink: #1c1b18;
-    --ink-soft: #57524f;
-    --panel: #ffffff;
-    --line-strong: #948a90;
-    --accent: #a62f73;
-    --on-accent: #ffffff;
-    --magenta-text: #a62f73;
-    --live-ink: #3f6600;
     width: min(100cqw, 100cqh);
     height: min(100cqw, 100cqh);
     border: 2px solid var(--ink);
@@ -376,6 +367,11 @@
     background: var(--panel);
     touch-action: none;
     user-select: none;
+  }
+
+  /* In the dark theme the picture is inverted: white tiles turn gray and the dark grid lines turn near white. The hues are turned back so red stays red, and the contrast is eased so the tiles are gray rather than black. */
+  :global(:root[data-theme="dark"]) image {
+    filter: invert(1) hue-rotate(180deg) contrast(0.55) brightness(1.15);
   }
 
   path {
