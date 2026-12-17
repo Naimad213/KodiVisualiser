@@ -6,6 +6,7 @@ import type { BasePoint } from "../lib/types";
 import { clampFieldCoordinate } from "../lib/utils/math";
 import { defaultAddress, socketUrl } from "../live/address";
 import { RobotConnection } from "../live/connection.svelte";
+import { mirrorPath, type MirrorAxis } from "../planner/mirror";
 import {
   createDefaultPath,
   fileName,
@@ -205,6 +206,13 @@ export class AppState {
 
   setDrive(name: keyof DriveModel, value: number): void {
     this.project.apply((doc) => ({ ...doc, drive: { ...doc.drive, [name]: value } }));
+  }
+
+  /** Mirror the whole path across the field's middle. One undo step. */
+  mirror(axis: MirrorAxis): void {
+    if (this.project.doc.waypoints.length === 0) return;
+    this.playback.reset();
+    this.project.apply((doc) => mirrorPath(doc, axis));
   }
 
   /** Replace the waypoints with one of the on-robot tuner's test paths. Undo brings the old ones back. */

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { Eraser, Grid3x3, Plus } from "@lucide/svelte";
+  import { Eraser, FlipHorizontal2, FlipVertical2, Grid3x3, Plus } from "@lucide/svelte";
   import { FIELD_IMAGE, FIELD_IMAGE_OVERHANG, FIELD_SIZE, TILE_SIZE } from "../lib/config/defaults";
   import type { BasePoint } from "../lib/types";
   import { polylinePath } from "../lib/view/scene/svgPath";
   import { snapPoint } from "../lib/view/snap";
   import { createViewport } from "../lib/view/viewport";
   import mark from "../brand/kodikas-mark-magenta.svg";
+  import { otherAlliance, otherHalf } from "../planner/mirror";
   import { toField, type PathDoc } from "../planner/model";
   import { useApp } from "./app.svelte";
 
@@ -153,6 +154,22 @@
     </button>
     <button class="btn" aria-pressed={app.snap} onclick={() => (app.snap = !app.snap)}>
       <Grid3x3 size={16} aria-hidden="true" /> Snap
+    </button>
+    <button
+      class="btn"
+      disabled={project.doc.waypoints.length === 0}
+      onclick={() => app.mirror("leftRight")}
+      title="Mirror the whole path to the {otherAlliance(project.doc)} side. Press again, or Undo, to go back."
+    >
+      <FlipHorizontal2 size={16} aria-hidden="true" /> To {otherAlliance(project.doc)}
+    </button>
+    <button
+      class="btn"
+      disabled={project.doc.waypoints.length === 0}
+      onclick={() => app.mirror("topBottom")}
+      title="Flip the whole path to the {otherHalf(project.doc)} half of the field. Press again, or Undo, to go back."
+    >
+      <FlipVertical2 size={16} aria-hidden="true" /> To {otherHalf(project.doc)} half
     </button>
     <button class="btn" onclick={() => link.clearTrail()} disabled={link.trail.length === 0}>
       <Eraser size={16} aria-hidden="true" /> Clear trail

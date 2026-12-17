@@ -75,6 +75,8 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
 * Switch between a light and a dark theme with the button in the top bar. It
   follows the system until you pick one, and the choice is kept in the browser.
   The field stays light in both.
+* Mirror a whole path to the other alliance or to the other half of the field
+  with one button each, so a path is drawn once.
 * Save paths as `.kodi.json` files and export the Java calls for KodiPursuit.
 
 The simulation is a port of the follower's own classes, checked against runs
