@@ -51,13 +51,13 @@
 <svelte:window onkeydown={shortcut} onbeforeunload={beforeLeave} />
 
 <div class="shell">
-  <TopBar />
-  <OpModeBar />
+  <div class="slot-top"><TopBar /></div>
+  <div class="slot-ops"><OpModeBar /></div>
   <main class="stage" aria-label="Field">
     <Field />
   </main>
-  <PlaybackBar />
-  <SidePanel />
+  <div class="slot-play"><PlaybackBar /></div>
+  <div class="slot-side"><SidePanel /></div>
 </div>
 
 <style>
@@ -73,15 +73,38 @@
       "play side";
   }
 
+  .slot-top {
+    grid-area: top;
+    min-width: 0;
+  }
+
+  .slot-ops {
+    grid-area: ops;
+    min-width: 0;
+  }
+
   .stage {
     grid-area: stage;
     min-width: 0;
     min-height: 0;
   }
 
+  .slot-play {
+    grid-area: play;
+    min-width: 0;
+  }
+
+  .slot-side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
   @media (max-width: 1100px) {
     .shell {
-      grid-template-columns: minmax(0, 1fr) 20rem;
+      grid-template-columns: minmax(0, 1fr) 21rem;
     }
   }
 

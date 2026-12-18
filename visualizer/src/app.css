@@ -29,10 +29,13 @@
   --bar-raised: var(--magenta-deep);
   --on-bar: #ffffff;
   --bar-hover: #84225a;
+  --bar-border: var(--lime);
+  --bar-input-border: transparent;
 
   --accent: var(--magenta-deep);
   --accent-hover: #84225a;
   --accent-soft: #fbe6f1;
+  --accent-active: #f6cde3;
   --on-accent: #ffffff;
 
   /* What the connected robot sends. */
@@ -62,19 +65,27 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
-/* The bars keep the brand colors in both themes; only the surfaces change. */
+/* Calm modern dark dashboard: dark chrome surfaces with magenta and lime brand accents. */
 :root[data-theme="dark"] {
   --ink: #f4eff2;
-  --ink-soft: #b9afb5;
-  --line: #3a343b;
-  --line-strong: #85797f;
-  --ground: #151316;
-  --panel: #1f1c20;
+  --ink-soft: #b2a7ae;
+  --line: #2e2932;
+  --line-strong: #5c5261;
+  --ground: #121014;
+  --panel: #1a171d;
+
+  --bar: #1a171d;
+  --bar-raised: #26212b;
+  --on-bar: #f4eff2;
+  --bar-hover: #352d3c;
+  --bar-border: #3a3140;
+  --bar-input-border: #4a4052;
 
   --accent: #ff7ab8;
   --accent-hover: #ff9ccb;
-  --accent-soft: #3d2032;
-  --on-accent: #1c1b18;
+  --accent-soft: #381e2e;
+  --accent-active: #50263f;
+  --on-accent: #18141a;
   --magenta-text: #ff7ab8;
 
   --live-ink: #b3fa3c;
@@ -203,7 +214,7 @@ input[type="checkbox"] {
 }
 
 .btn:active:not(:disabled) {
-  background: #f6cde3;
+  background: var(--accent-active);
 }
 
 .btn:disabled {
@@ -260,7 +271,7 @@ input[type="checkbox"] {
 .on-bar input,
 .on-bar select {
   background: var(--panel);
-  border-color: transparent;
+  border-color: var(--bar-input-border);
   color: var(--ink);
 }
 

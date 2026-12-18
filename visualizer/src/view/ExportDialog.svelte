@@ -113,9 +113,9 @@
 
   .options {
     display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
     padding: 0.75rem 1rem;
   }
 

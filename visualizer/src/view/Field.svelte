@@ -306,34 +306,40 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    padding: 0.6rem 0.75rem 0.4rem;
-    gap: 0.5rem;
+    padding: 0.5rem 0.75rem 0.4rem;
+    gap: 0.45rem;
   }
 
   .tools {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+  }
+
+  .tools :global(.btn) {
+    padding: 0 0.55rem;
+    font-size: 0.84rem;
   }
 
   .key {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.9rem;
+    gap: 0.65rem;
     margin-left: auto;
-    font-size: 0.87rem;
+    font-size: 0.8rem;
     color: var(--ink-soft);
   }
 
   .key li {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
+    white-space: nowrap;
   }
 
   .key i {
-    width: 1.5rem;
+    width: 1.1rem;
     border-top: 2px solid var(--ink);
   }
 

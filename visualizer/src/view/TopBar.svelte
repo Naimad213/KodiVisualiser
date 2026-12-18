@@ -78,46 +78,47 @@
 
 <style>
   .bar {
-    grid-area: top;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 0.9rem;
-    padding: 0.6rem 0.75rem;
+    gap: 0.4rem 0.7rem;
+    padding: 0.45rem 0.75rem;
     background: var(--bar);
-    border-bottom: 4px solid var(--lime);
+    border-bottom: 2px solid var(--bar-border);
     color: var(--on-bar);
   }
 
   h1 {
     display: flex;
-    align-items: flex-end;
-    gap: 0.5rem;
+    align-items: baseline;
+    gap: 0.45rem;
   }
 
   img {
     display: block;
     width: auto;
-    height: 2.5rem;
+    height: 2rem;
+    align-self: center;
   }
 
   h1 span {
     font-family: var(--display);
-    font-size: 1.05rem;
+    font-size: 0.95rem;
     font-weight: 400;
     line-height: 1;
+    letter-spacing: 0.04em;
   }
 
   .group {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     margin-right: auto;
   }
 
   .name input {
-    width: 7.5rem;
+    width: 6.5rem;
   }
 
   .dirty:empty {

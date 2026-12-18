@@ -11,6 +11,8 @@ Version 1.0.0 builds into a clean FtcRobotController, and runs against the mock 
 
 ## Add it to your robot
 
+You only need the Gradle dependency. You do not need to clone or import this repository.
+
 In `build.dependencies.gradle`:
 
 ```gradle
@@ -22,17 +24,26 @@ dependencies {
 }
 ```
 
-That address starts working once the project is published. Until then, build the
-library yourself and point `url` at the folder (see [docs/install.md](docs/install.md)).
+Sync Gradle while your computer is connected to the internet (not the robot's Wi-Fi). For manual or offline setups, see [docs/install.md](docs/install.md).
 
-Mark the values you want to edit and report where the robot is:
+### 1. Change values live with `@Config`
+
+Put `@Config` on any class whose tuning values you want to adjust from the browser while an OpMode is running. Every `public static` non-`final` field shows up in the app's **Config** tab so you can change it on the fly without redeploying:
 
 ```java
+import com.kodivisualizer.Config;
+
 @Config
 public class DriveTuning {
-    public static double kP = 0.1;   // public, static and not final
+    public static double kP = 0.1;   // editable live in the browser
 }
 ```
+
+If your project already uses FTC Dashboard's `@Config` or Panels' `@Configurable`, those classes show up automatically too.
+
+### 2. Send the robot's pose and telemetry
+
+Call `KodiVisualizer.startAt(x, y, heading)` once with where the robot starts on the field (in millimeters and degrees). Then send its pose and any telemetry values inside your loop:
 
 ```java
 Point p = robot.pose();                       // KodiPursuit: mm and degrees
@@ -41,12 +52,11 @@ KodiVisualizer.put("lift", lift.position());
 KodiVisualizer.update();                      // once per loop
 ```
 
-Call `KodiVisualizer.startAt(x, y, heading)` once, with where the robot starts on
-the field in millimeters and degrees. With another follower, send field coordinates
-instead: `KodiVisualizer.pose(x, y, headingRadians)`.
+If you use a different follower with field coordinates, call `KodiVisualizer.pose(x, y, headingRadians)` instead.
 
-Deploy, join the robot's Wi-Fi and open `http://192.168.43.1:8080/kodi`. A complete
-OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
+### 3. Open the dashboard
+
+Deploy your code, connect your laptop to the robot's Wi-Fi, and open `http://192.168.43.1:8080/kodi`. A complete example OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
 
 ## What you can do in the app
 
@@ -74,7 +84,7 @@ OpMode is in [examples/KodiSample.java](examples/KodiSample.java).
   `glideDecelStrafe`. Plan values and the robot's can be copied either way.
 * Switch between a light and a dark theme with the button in the top bar. It
   follows the system until you pick one, and the choice is kept in the browser.
-  The field stays light in both.
+  The field inverts to dark tiles in dark mode while keeping alliance colors.
 * Mirror a whole path to the other alliance or to the other half of the field
   with one button each, so a path is drawn once.
 * Save paths as `.kodi.json` files and export the Java calls for KodiPursuit.
@@ -130,6 +140,37 @@ npm --prefix visualizer run check:robot  # check what a running server sends
 | `core/` | Java 8: `@Config`, protocol and server, with no Android code |
 | `kodivisualizer/` | Android library: SDK hooks, class scan and the packaged web app |
 | `protocol/fixtures/` | sample messages shared by both test suites |
+
+## Troubleshooting
+
+If KodiVisualizer looks broken, shows overlapping controls, or displays an old layout in your regular browser window (especially when it works normally in an Incognito/Private window), the cause is almost always browser-side state:
+
+### 1. A leftover Service Worker (most common on `localhost`)
+If you previously ran another web app (such as a React PWA, Next.js build, or Vite preview) on the same `localhost` port, a background Service Worker can remain registered and serve stale files even after starting KodiVisualizer.
+
+**How to fix:**
+1. Open the KodiVisualizer tab and press `F12` to open DevTools.
+2. Go to the **Application** tab.
+3. In the left sidebar, select **Storage**, make sure **Unregister service workers** is checked, and click **Clear site data**.
+4. Hard reload the page (`Ctrl + Shift + R`).
+
+### 2. Aggressive CSS/JS browser cache
+Your regular browser profile may be holding onto an older stylesheet or JavaScript bundle.
+
+**How to fix:**
+1. Open DevTools (`F12`) and go to the **Network** tab.
+2. Check **Disable cache** at the top (keeps caching off while DevTools is open).
+3. Right-click the browser refresh button and select **Empty Cache and Hard Reload**.
+
+### 3. A browser extension injecting styles or blocking scripts
+Extensions such as Dark Reader, ad blockers (e.g. uBlock Origin), font changers, or custom CSS injectors do not run in Incognito by default and can break the visualizer layout or dark theme.
+
+**How to fix:**
+1. Open `chrome://extensions` (or your browser's extensions page).
+2. Disable styling, dark-mode, or privacy extensions for `localhost` or `192.168.43.1`, then refresh the page.
+
+### 4. Saved `localStorage` or cookies corrupting UI state
+Stored theme settings, robot addresses, or layout preferences from an older version can leave the UI in a bad state. Clicking **Clear site data** in step 1 automatically clears `localStorage` and cookies for that origin as well.
 
 ## Credits and license
 

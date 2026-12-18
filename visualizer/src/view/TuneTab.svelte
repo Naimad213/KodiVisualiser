@@ -327,8 +327,9 @@
 
   .tests .btn {
     min-width: 0;
-    padding-inline: 0.3rem;
-    white-space: normal;
+    padding: 0.35rem 0.4rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
   }
 
   .row,
@@ -380,15 +381,16 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
 
   th,
   td {
-    padding: 0.3rem 0.4rem;
+    padding: 0.3rem 0.35rem;
     border-bottom: 1px solid var(--line);
     text-align: right;
+    white-space: nowrap;
   }
 
   thead th {

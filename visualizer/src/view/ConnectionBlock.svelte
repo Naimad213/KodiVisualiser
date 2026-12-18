@@ -64,20 +64,22 @@
   .state {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    min-width: 10rem;
+    gap: 0.35rem;
+    min-width: 8.5rem;
     height: var(--control);
-    padding: 0 0.6rem;
+    padding: 0 0.55rem;
     border-radius: var(--radius);
     background: var(--bar-raised);
     color: var(--on-bar);
   }
 
   .state strong {
-    font-family: var(--display);
-    font-size: 1.1rem;
-    font-weight: 400;
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     line-height: 1;
+    white-space: nowrap;
   }
 
   .state.live {
@@ -112,7 +114,7 @@
   }
 
   input {
-    width: 10.5rem;
+    width: 9.25rem;
   }
 
   /* White on the brand magenta is too faint for small text, so it gets a card. */

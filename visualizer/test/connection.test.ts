@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultAddress, socketUrl } from "../src/live/address";
+import { defaultAddress, isServedFromRobot, socketUrl } from "../src/live/address";
 import { RobotConnection, type Socket } from "../src/live/connection.svelte";
 import type { ServerMessage } from "../src/protocol/messages";
 import { Recorder } from "../src/tuning/recorder.svelte";
@@ -353,6 +353,8 @@ describe("recording a run", () => {
 
 describe("robot address", () => {
   it("defaults to the page's robot, or this computer", () => {
+    expect(isServedFromRobot({ hostname: "192.168.43.1", port: "8080", pathname: "/kodi/" })).toBe(true);
+    expect(isServedFromRobot({ hostname: "localhost", port: "5173", pathname: "/" })).toBe(false);
     expect(defaultAddress({ hostname: "192.168.43.1", port: "8080", pathname: "/kodi/" })).toBe("192.168.43.1:8030");
     expect(defaultAddress({ hostname: "localhost", port: "5173", pathname: "/" })).toBe("localhost:8030");
     expect(defaultAddress({ hostname: "10.1.2.3", port: "4173", pathname: "/" })).toBe("localhost:8030");

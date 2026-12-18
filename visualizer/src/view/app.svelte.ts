@@ -4,7 +4,7 @@ import { FIELD_SIZE } from "../lib/config/defaults";
 import { ProjectStore } from "../lib/state/project.svelte";
 import type { BasePoint } from "../lib/types";
 import { clampFieldCoordinate } from "../lib/utils/math";
-import { defaultAddress, socketUrl } from "../live/address";
+import { defaultAddress, isServedFromRobot, socketUrl } from "../live/address";
 import { RobotConnection } from "../live/connection.svelte";
 import { mirrorPath, type MirrorAxis } from "../planner/mirror";
 import {
@@ -115,7 +115,9 @@ export class AppState {
   start(): void {
     this.address =
       localStorage.getItem(ADDRESS_KEY) ?? defaultAddress(window.location);
-    this.connect();
+    if (isServedFromRobot(window.location)) {
+      this.connect();
+    }
   }
 
   connect(): void {

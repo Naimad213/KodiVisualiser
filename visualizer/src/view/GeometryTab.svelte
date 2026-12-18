@@ -78,7 +78,7 @@
 
     <text class="note off-note" x={robot.x + 45} y={up(robot.y / 2) + 25}>d</text>
     <text class="note reach-note" x={robot.x} y={Math.max(-830, up(robot.y) - targetR - 30)}>targetR</text>
-    <text class="note ahead-note" x={(nearest.x + aim.x) / 2} y="-60" text-anchor="middle">lookahead</text>
+    <text class="note ahead-note" x={(nearest.x + aim.x) / 2} y="95" text-anchor="middle">lookahead</text>
   </svg>
 
   <ul class="key" aria-label="What each part is">
@@ -367,6 +367,7 @@
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     text-align: right;
+    white-space: nowrap;
   }
 
   .grid {

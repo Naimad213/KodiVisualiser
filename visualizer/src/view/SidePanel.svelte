@@ -55,7 +55,7 @@
 
 <style>
   .panel {
-    grid-area: side;
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -65,19 +65,30 @@
   }
 
   .tabs {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    display: flex;
+    background: var(--ground);
     border-bottom: 1px solid var(--line);
   }
 
   .tabs button {
-    min-height: 2.75rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.6rem;
+    padding: 0 0.35rem;
     border: 0;
-    background: var(--ground);
+    border-bottom: 2px solid transparent;
+    background: transparent;
     color: var(--ink-soft);
-    font-family: var(--display);
-    font-size: 0.8rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
     cursor: pointer;
+    transition:
+      color 150ms ease-out,
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
   }
 
   .tabs button:hover {
@@ -86,8 +97,9 @@
   }
 
   .tabs button[aria-selected="true"] {
-    background: var(--accent);
-    color: var(--on-accent);
+    background: var(--panel);
+    color: var(--accent);
+    border-bottom-color: var(--accent);
   }
 
   .tabs button:focus-visible {

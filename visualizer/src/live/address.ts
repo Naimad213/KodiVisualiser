@@ -10,11 +10,14 @@ interface Page {
   pathname: string;
 }
 
+/** True when the page was served by the robot controller's own /kodi/ endpoint. */
+export function isServedFromRobot(page: Page): boolean {
+  return page.port === ROBOT_WEB_PORT && page.pathname.startsWith("/kodi");
+}
+
 /** The robot's address when it serves the page, otherwise this computer. */
 export function defaultAddress(page: Page): string {
-  const fromRobot =
-    page.port === ROBOT_WEB_PORT && page.pathname.startsWith("/kodi");
-  return `${fromRobot ? page.hostname : "localhost"}:${DEFAULT_PORT}`;
+  return `${isServedFromRobot(page) ? page.hostname : "localhost"}:${DEFAULT_PORT}`;
 }
 
 /** A WebSocket address from "192.168.43.1", "host:port" or "ws://…", or null. */

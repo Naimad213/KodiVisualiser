@@ -21,9 +21,9 @@ dependencies {
 
 Sync Gradle while your computer is on the internet, not on the robot's Wi-Fi.
 
-### Until the project is published
+### Building from source (optional)
 
-Build the library into a folder on your computer:
+If you are modifying KodiVisualizer itself and want to test local changes before publishing, build the library into a folder on your computer:
 
 ```sh
 cd KodiVisualizer
