@@ -5,5 +5,18 @@ build/
 local.properties
 *.log.tmp
 .claude/
+.claudex/
 .gemini/
 .impeccable/
+.agents/
+.agent/
+
+# Internal planning, design & agent notes
+plan.md
+PLAN.md
+PLAN-*.md
+DESIGN.md
+PRODUCT.md
+CLAUDE.md
+AGENTS.md
+GEMINI.md

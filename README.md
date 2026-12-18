@@ -5,7 +5,7 @@ change `@Config` values from the browser, and plans paths for the KodiPursuit
 follower on the same field. You add it to your robot controller app as one Gradle
 dependency.
 
-![The app: the BIOBUZZ field with waypoints and the robot on the left, the path panel on the right](docs/app.jpg)
+![The app: the BIOBUZZ field with waypoints and the robot on the left, the path panel on the right](docs/app.png)
 
 Version 1.1.0 builds into a clean FtcRobotController, and runs against the mock robot and against the same Java server on a computer.
 
