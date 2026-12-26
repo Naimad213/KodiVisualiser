@@ -71,7 +71,7 @@ afterEvaluate {
                 pom {
                     name = 'KodiVisualizer'
                     description = 'Live KodiPursuit visualizer and @Config tuning for FTC robots.'
-                    url = 'https://github.com/Naimad213/KodiVisualizer'
+                    url = 'https://github.com/Naimad213/KodiVisualiser'
                     licenses {
                         license {
                             name = 'Apache License 2.0'

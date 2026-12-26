@@ -103,18 +103,18 @@
   </div>
 
   <dl class="numbers">
-    <div><dt>d, off the line</dt><dd>{nearest.distance.toFixed(0)} mm</dd></div>
+    <div><dt>d, off the line</dt><dd><span class="figure">{nearest.distance.toFixed(0)} mm</span></dd></div>
     <div>
       <dt>Lookahead</dt>
-      <dd>{targetR.toFixed(0)} + {targetT} × {nearest.distance.toFixed(0)} = {lookahead.toFixed(0)} mm</dd>
+      <dd>{targetR.toFixed(0)} + {targetT} × {nearest.distance.toFixed(0)} <span class="figure">= {lookahead.toFixed(0)} mm</span></dd>
     </div>
     <div>
       <dt>Steers at</dt>
-      <dd>{#if atTarget}B, the target{:else}F, {lookahead.toFixed(0)} mm past P{/if}</dd>
+      <dd>{#if atTarget}B, the target{:else}F, <span class="figure">{lookahead.toFixed(0)} mm</span> past P{/if}</dd>
     </div>
     <div>
       <dt>Distance to B</dt>
-      <dd>{toTarget.toFixed(0)} mm{#if inside}, inside targetR{/if}</dd>
+      <dd><span class="figure">{toTarget.toFixed(0)} mm</span>{#if inside}, inside targetR{/if}</dd>
     </div>
   </dl>
 </section>
@@ -367,6 +367,10 @@
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     text-align: right;
+  }
+
+  /* Long values may wrap, but a number stays next to its unit. */
+  .figure {
     white-space: nowrap;
   }
 

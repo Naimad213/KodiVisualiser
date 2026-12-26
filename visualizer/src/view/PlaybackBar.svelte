@@ -148,7 +148,7 @@
   }
 
   .block:nth-child(even) {
-    background: var(--bar-hover);
+    background: var(--block-alt);
   }
 
   .block.selected {

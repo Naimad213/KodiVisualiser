@@ -106,10 +106,6 @@
     outline-offset: -4px;
   }
 
-  .tabs button[aria-selected="true"]:focus-visible {
-    outline-color: var(--on-accent);
-  }
-
   .body {
     flex: 1;
     min-height: 0;

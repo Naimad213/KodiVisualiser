@@ -402,6 +402,7 @@
   th[scope="row"] {
     font-weight: 500;
     text-align: left;
+    white-space: normal;
     color: var(--ink-soft);
   }
 

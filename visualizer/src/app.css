@@ -32,6 +32,9 @@
   --bar-border: var(--lime);
   --bar-input-border: transparent;
 
+  /* Every second block on the timeline, the same in both themes. */
+  --block-alt: #84225a;
+
   --accent: var(--magenta-deep);
   --accent-hover: #84225a;
   --accent-soft: #fbe6f1;
@@ -70,7 +73,7 @@
   --ink: #f4eff2;
   --ink-soft: #b2a7ae;
   --line: #2e2932;
-  --line-strong: #5c5261;
+  --line-strong: #85797f;
   --ground: #121014;
   --panel: #1a171d;
 
@@ -79,7 +82,7 @@
   --on-bar: #f4eff2;
   --bar-hover: #352d3c;
   --bar-border: #3a3140;
-  --bar-input-border: #4a4052;
+  --bar-input-border: #85797f;
 
   --accent: #ff7ab8;
   --accent-hover: #ff9ccb;

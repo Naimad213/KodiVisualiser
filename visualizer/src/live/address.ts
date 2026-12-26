@@ -20,6 +20,11 @@ export function defaultAddress(page: Page): string {
   return `${isServedFromRobot(page) ? page.hostname : "localhost"}:${DEFAULT_PORT}`;
 }
 
+/** True when the robot serves the page, or the user saved an address earlier. */
+export function connectsOnLoad(page: Page, saved: string | null): boolean {
+  return isServedFromRobot(page) || !!saved?.trim();
+}
+
 /** A WebSocket address from "192.168.43.1", "host:port" or "ws://…", or null. */
 export function socketUrl(address: string): string | null {
   const text = address.trim().replace(/\/+$/, "");

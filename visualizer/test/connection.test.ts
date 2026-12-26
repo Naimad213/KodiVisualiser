@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultAddress, isServedFromRobot, socketUrl } from "../src/live/address";
+import { connectsOnLoad, defaultAddress, isServedFromRobot, socketUrl } from "../src/live/address";
 import { RobotConnection, type Socket } from "../src/live/connection.svelte";
 import type { ServerMessage } from "../src/protocol/messages";
 import { Recorder } from "../src/tuning/recorder.svelte";
@@ -358,6 +358,16 @@ describe("robot address", () => {
     expect(defaultAddress({ hostname: "192.168.43.1", port: "8080", pathname: "/kodi/" })).toBe("192.168.43.1:8030");
     expect(defaultAddress({ hostname: "localhost", port: "5173", pathname: "/" })).toBe("localhost:8030");
     expect(defaultAddress({ hostname: "10.1.2.3", port: "4173", pathname: "/" })).toBe("localhost:8030");
+  });
+
+  it("connects on load to the page's robot or a saved address", () => {
+    const robot = { hostname: "192.168.43.1", port: "8080", pathname: "/kodi/" };
+    const laptop = { hostname: "localhost", port: "5173", pathname: "/" };
+    expect(connectsOnLoad(robot, null)).toBe(true);
+    expect(connectsOnLoad(laptop, null)).toBe(false);
+    expect(connectsOnLoad(laptop, "192.168.43.1")).toBe(true);
+    expect(connectsOnLoad(laptop, "")).toBe(false);
+    expect(connectsOnLoad(laptop, "  ")).toBe(false);
   });
 
   it("accepts what people type", () => {

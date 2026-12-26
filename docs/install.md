@@ -26,7 +26,7 @@ Sync Gradle while your computer is on the internet, not on the robot's Wi-Fi.
 If you are modifying KodiVisualizer itself and want to test local changes before publishing, build the library into a folder on your computer:
 
 ```sh
-cd KodiVisualizer
+cd KodiVisualiser
 npm --prefix visualizer ci
 npm --prefix visualizer run build
 ./gradlew publishAllPublicationsToKodiRepository
@@ -35,7 +35,7 @@ npm --prefix visualizer run build
 Then use that folder as the repository, with forward slashes also on Windows:
 
 ```gradle
-maven { url 'C:/path/to/KodiVisualizer/build/maven' }
+maven { url 'C:/path/to/KodiVisualiser/build/maven' }
 ```
 
 ## 2. Mark values to edit
@@ -148,7 +148,7 @@ The robot log has lines starting with `KodiVisualizer` for anything it could not
 
 ## Not yet verified
 
-These need hardware or a published repository, and have not been run.
+These need a Control Hub or a clean project, and nobody has run them yet.
 
 On a Control Hub:
 
@@ -167,7 +167,8 @@ After publishing to GitHub Pages:
 
 ## For maintainers: publishing
 
-1. Create the GitHub repository `Naimad213/KodiVisualizer` and push to it.
+1. Push your changes to the GitHub repository `Naimad213/KodiVisualiser`. Its name
+   is spelled with an s, while the library is `kodivisualizer` with a z.
 2. Set `version` in `build.gradle` and `VERSION` in `KodiVisualizer.java`, then push
    a tag with the same number, such as `v0.1.0`. The Publish workflow adds that
    version to the `gh-pages` branch.

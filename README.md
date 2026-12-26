@@ -24,7 +24,7 @@ dependencies {
 }
 ```
 
-Sync Gradle while your computer is connected to the internet (not the robot's Wi-Fi). For manual or offline setups, see [docs/install.md](docs/install.md).
+Sync Gradle while your computer is connected to the internet (not the robot's Wi-Fi). To build the library from source, see [docs/install.md](docs/install.md).
 
 ### 1. Change values live with `@Config`
 
