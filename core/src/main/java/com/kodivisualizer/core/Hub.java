@@ -124,17 +124,25 @@ final class Hub {
 
     /** Tell clients when the OpMode list or state changed. */
     void publishOpModes() {
-        OpModeControl control = opModes.control();
-        if (control == null) {
-            return;
-        }
-        String message = currentOpModes(control);
         synchronized (lock) {
+            // Read inside the lock, or an older list could be sent after a newer one.
+            OpModeControl control = opModes.control();
+            if (control == null) {
+                return;
+            }
+            String message = currentOpModes(control);
             if (message.equals(sentOpModes)) {
                 return;
             }
             sentOpModes = message;
             broadcast(message);
+        }
+    }
+
+    /** A control was attached: send its list even if it equals the last one sent. */
+    void forgetOpModes() {
+        synchronized (lock) {
+            sentOpModes = null;
         }
     }
 

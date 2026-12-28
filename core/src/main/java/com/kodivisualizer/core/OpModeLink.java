@@ -14,6 +14,10 @@ final class OpModeLink {
 
     void setControl(OpModeControl control) {
         this.control = control;
+        Hub current = hub;
+        if (current != null) {
+            current.forgetOpModes();
+        }
         changed();
     }
 

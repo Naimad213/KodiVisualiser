@@ -18,6 +18,9 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -126,6 +129,7 @@ public class ServerTest {
     }
 
     private final TelemetryHub telemetry = new TelemetryHub();
+    private final OpModeLink opModes = new OpModeLink();
     private RobotServer server;
     private int port;
 
@@ -134,7 +138,7 @@ public class ServerTest {
         Big.first = "";
         ConfigTree tree = new ConfigTree(Log.STDERR);
         tree.setClasses(Arrays.<Class<?>>asList(Big.class));
-        server = new RobotServer(0, new Hub(tree, telemetry, Log.STDERR), Log.STDERR);
+        server = new RobotServer(0, new Hub(tree, telemetry, opModes, Log.STDERR), Log.STDERR);
         server.open();
         port = server.getListeningPort();
     }
@@ -160,6 +164,41 @@ public class ServerTest {
             telemetry.pose(1, 2, 3);
             telemetry.update();
             assertTrue(client.readType("telemetry").contains("\"pose\""));
+        }
+    }
+
+    /** The OpModes register late and nobody says so; the server must notice by itself. */
+    @Test
+    public void sendsALateOpModeListWithoutBeingTold() throws Exception {
+        final AtomicReference<List<OpModeControl.Entry>> entries =
+                new AtomicReference<>(Collections.<OpModeControl.Entry>emptyList());
+        opModes.setControl(new OpModeControl() {
+            @Override
+            public List<Entry> list() {
+                return entries.get();
+            }
+
+            @Override
+            public State state() {
+                return new State("", Status.STOPPED);
+            }
+
+            @Override
+            public void init(String name) {
+            }
+
+            @Override
+            public void start() {
+            }
+
+            @Override
+            public void stop() {
+            }
+        });
+        try (Client client = hello(null)) {
+            assertTrue(client.readType("opModes").contains("\"opModes\":[]"));
+            entries.set(Arrays.asList(new OpModeControl.Entry("Drive", "Match", "TELEOP")));
+            assertTrue(client.readType("opModes").contains("Drive"));
         }
     }
 

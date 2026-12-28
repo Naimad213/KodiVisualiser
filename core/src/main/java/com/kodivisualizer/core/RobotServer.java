@@ -69,6 +69,8 @@ final class RobotServer extends NanoWSD {
             hub.publishTelemetry();
             if (++ticks % TICKS_PER_CONFIG == 0) {
                 hub.publishConfig();
+                // Catches an OpMode change nobody announced. Sends nothing if it is the same.
+                hub.publishOpModes();
             }
             long now = System.nanoTime();
             for (Connection connection : connections) {

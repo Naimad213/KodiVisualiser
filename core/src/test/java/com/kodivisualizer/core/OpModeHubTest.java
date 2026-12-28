@@ -8,7 +8,10 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -255,5 +258,101 @@ public class OpModeHubTest {
         assertEquals(Arrays.asList("init Drive"), slow.calls);
         assertEquals("ok", code(one.last("opModeResult")));
         assertEquals("bad_state", code(two.last("opModeResult")));
+    }
+
+    /** A stand-in whose list can change, like the real one while OpModes register. */
+    private static class Listing extends Robot {
+        volatile List<Entry> entries = Collections.emptyList();
+
+        @Override
+        public List<Entry> list() {
+            return entries;
+        }
+    }
+
+    private static List<OpModeControl.Entry> drive() {
+        return Arrays.asList(new OpModeControl.Entry("Drive", "Match", "TELEOP"));
+    }
+
+    private static int listed(JsonObject message) {
+        return message.getAsJsonArray("opModes").size();
+    }
+
+    @Test
+    public void sendsAListThatAppearsLaterToAConnectedClient() {
+        Listing late = new Listing();
+        link.setControl(late);
+        hello(app);
+        assertEquals(0, listed(app.last("opModes")));
+        app.messages.clear();
+
+        late.entries = drive();
+        hub.publishOpModes();
+        assertEquals(1, listed(app.last("opModes")));
+
+        // Nothing changed since, so nothing more is sent.
+        hub.publishOpModes();
+        hub.publishOpModes();
+        assertEquals(1, app.count("opModes"));
+    }
+
+    @Test
+    public void sendsTheListAgainWhenAControlIsAttachedAgain() {
+        link.setControl(robot);
+        hello(app);
+        app.messages.clear();
+        link.setControl(robot);
+        assertEquals(1, app.count("opModes"));
+        assertEquals(2, listed(app.last("opModes")));
+    }
+
+    /** One thread has read the old list when another publishes the new one. The new one must come last. */
+    @Test(timeout = 10_000)
+    public void anOlderListNeverArrivesAfterANewerOne() throws Exception {
+        final CountDownLatch readOld = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicReference<Thread> slow = new AtomicReference<>();
+        Listing control = new Listing() {
+            @Override
+            public State state() {
+                // Called after list(), so the slow thread already holds the old list.
+                if (Thread.currentThread() == slow.get()) {
+                    readOld.countDown();
+                    try {
+                        release.await();
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+                return super.state();
+            }
+        };
+        link.setControl(control);
+        hello(app);
+        // Make the old list worth sending again, so a late one would be seen.
+        control.name = "Drive";
+        app.messages.clear();
+
+        Runnable publish = new Runnable() {
+            @Override
+            public void run() {
+                hub.publishOpModes();
+            }
+        };
+        Thread first = new Thread(publish);
+        Thread second = new Thread(publish);
+        slow.set(first);
+        first.start();
+        readOld.await();
+        control.entries = drive();
+        second.start();
+        // The second either waits for the first, or gets its message out before it.
+        while (second.getState() != Thread.State.BLOCKED && second.getState() != Thread.State.TERMINATED) {
+            Thread.sleep(1);
+        }
+        release.countDown();
+        first.join();
+        second.join();
+        assertEquals(1, listed(app.last("opModes")));
     }
 }
