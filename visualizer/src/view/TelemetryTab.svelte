@@ -1,5 +1,6 @@
 <script lang="ts">
   import mark from "../brand/kodikas-mark-magenta.svg";
+  import { tidyValue, whole } from "../live/format";
   import { useApp } from "./app.svelte";
 
   const app = useApp();
@@ -15,8 +16,9 @@
     link.lastTelemetry === null ? null : Math.max(0, Math.floor((now - link.lastTelemetry) / 1000)),
   );
   const fresh = $derived(link.state === "live" && age === 0);
+  // Rounded before it is wrapped, so 359.7 shows as 0 and not 360.
   const degrees = $derived(
-    link.pose ? ((((link.pose.heading * 180) / Math.PI) % 360) + 360) % 360 : null,
+    link.pose ? ((Math.round((link.pose.heading * 180) / Math.PI) % 360) + 360) % 360 : null,
   );
 </script>
 
@@ -33,9 +35,9 @@
     {/if}
   </p>
   <dl>
-    <div><dt>X (mm)</dt><dd>{link.pose ? link.pose.x.toFixed(0) : "-"}</dd></div>
-    <div><dt>Y (mm)</dt><dd>{link.pose ? link.pose.y.toFixed(0) : "-"}</dd></div>
-    <div><dt>Heading (°)</dt><dd>{degrees === null ? "-" : degrees.toFixed(0)}</dd></div>
+    <div><dt>X (mm)</dt><dd>{link.pose ? whole(link.pose.x) : "-"}</dd></div>
+    <div><dt>Y (mm)</dt><dd>{link.pose ? whole(link.pose.y) : "-"}</dd></div>
+    <div><dt>Heading (°)</dt><dd>{degrees === null ? "-" : whole(degrees)}</dd></div>
   </dl>
 </section>
 
@@ -46,7 +48,7 @@
       {#each link.entries as entry (entry.key)}
         <tr>
           <th scope="row">{entry.key}</th>
-          <td>{entry.value}</td>
+          <td>{tidyValue(entry.value)}</td>
         </tr>
       {/each}
     </tbody>

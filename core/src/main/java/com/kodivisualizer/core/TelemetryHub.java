@@ -11,6 +11,9 @@ import java.util.Map;
  * newest frame matters, so a slow network never makes the robot loop wait.
  */
 public final class TelemetryHub {
+    /** Below this a number is a floating point leftover; format.ts in the app uses the same limit. */
+    private static final double TINY = 1e-5;
+
     /** One {@code update()}. */
     static final class Frame {
         final long seq;
@@ -44,7 +47,8 @@ public final class TelemetryHub {
 
     public synchronized void put(String key, Object value) {
         if (key != null) {
-            entries.put(key, String.valueOf(value));
+            // Sent as 0, not left out: a row that comes and goes would flicker.
+            entries.put(key, tiny(value) ? "0" : String.valueOf(value));
         }
     }
 
@@ -95,6 +99,12 @@ public final class TelemetryHub {
 
     synchronized Map<String, double[][]> paths() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(paths));
+    }
+
+    /** False for NaN and infinity, which are never below the limit. */
+    private static boolean tiny(Object value) {
+        return (value instanceof Double || value instanceof Float)
+                && Math.abs(((Number) value).doubleValue()) < TINY;
     }
 
     private static boolean finite(double value) {
