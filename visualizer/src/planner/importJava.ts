@@ -1,3 +1,9 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 95848eb | pre-release | importJava: parse startAt, startPose, and goTo calls from Java into waypoints.
+ * - 2026-12-28 | 6caa45f | pre-release | structureOf, warningsFor: flag loops, if/else branches, multi-method paths, multiple starts, and unpaired brackets.
+ * - 2026-12-28 | uncommitted (verify-fix) | pre-release | closingQuote: stop single-line string escape before newline so unclosed quote errors on that line.
+ */
 /** Reads a path back out of Java for the KodiPursuit follower. */
 import { MAX_FILE_BYTES, MAX_WAYPOINTS, type StartPose, type Waypoint } from "./model";
 
@@ -58,8 +64,10 @@ function codeOnly(source: string): string {
 /** Where a quote closes, or -1. Only a text block may run over several lines. */
 function closingQuote(source: string, quote: string, from: number): number {
   for (let i = from; i < source.length; i++) {
-    if (source[i] === "\\") i++;
-    else if (source.startsWith(quote, i)) return i;
+    if (source[i] === "\\") {
+      if (quote.length === 1 && (source[i + 1] === "\n" || source[i + 1] === "\r")) return -1;
+      i++;
+    } else if (source.startsWith(quote, i)) return i;
     else if (source[i] === "\n" && quote.length === 1) return -1;
   }
   return -1;

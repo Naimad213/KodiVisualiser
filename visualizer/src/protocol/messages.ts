@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | GAMEPAD_BUTTONS, GamepadMessage, ServerMessage: add gamepad, gamepadRelease, gamepadStatus, and hello features.
+ * - 2026-12-28 | e821358 | pre-release | GamepadMessage: add sender clock field t and document 200 ms late-frame rule.
+ */
 /**
  * Protocol version 1 between the app and the robot (or the mock server).
  * Each message is one JSON text frame holding one object with a `type`.

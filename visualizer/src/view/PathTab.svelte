@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2026-12-28 | 95848eb | pre-release | robotPath, takeRobotPath: add robot path selector and Use robot path button.
+- 2026-12-28 | 6caa45f | pre-release | robotPathTaken: show live confirmation and warning when start pose moved.
+-->
 <script lang="ts">
   import { ArrowDown, ArrowUp, Bot, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
   import { FIELD_SIZE } from "../lib/config/defaults";

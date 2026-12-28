@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 2979949 | pre-release | BrowserGamepad: poll browser controller, enforce centring, and auto-stop on focus or link loss.
+ * - 2026-12-28 | e821358 | pre-release | #poll, #answered, #send: probe link RTT and shut off on slow or stale answers.
+ */
 /**
  * Drives gamepad 1 or 2 of the robot from a controller on this computer.
  *

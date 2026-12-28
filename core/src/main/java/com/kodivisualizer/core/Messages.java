@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | parse, hello, gamepadStatus: add gamepad, gamepadRelease, features, and status frames.
+ * - 2026-12-28 | e821358 | pre-release | Client, parse: require sender timestamp t on gamepad frames.
+ */
 package com.kodivisualizer.core;
 
 import com.google.gson.Gson;

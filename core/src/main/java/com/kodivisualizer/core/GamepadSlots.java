@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | GamepadSlots: add 2-slot gamepad owner tracking, rest gate, and 300 ms watchdog.
+ * - 2026-12-28 | e821358 | pre-release | frame, late, endIfSilent: reject late or lapsed frames using sender clock drift bound.
+ */
 package com.kodivisualizer.core;
 
 import java.util.Collections;

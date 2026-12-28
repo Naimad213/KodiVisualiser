@@ -1,3 +1,9 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | c160190 | pre-release | savedEdits, showSavedEdits, clearSavedEdits, #saveEdit: persist confirmed patches per robot URL.
+ * - 2026-12-28 | 2979949 | pre-release | GamepadListener, features, sendGamepad, releaseGamepad, #apply: add gamepad wire control and lifecycle hooks.
+ * - 2026-12-28 | e821358 | pre-release | sendGamepad, probe, #apply: stamp t, gate bufferedAmount, and route probe pongs to gamepad.
+ */
 /**
  * The link to the robot and everything it has told us. Reconnects with growing
  * delays; on reconnect the config state is replaced and unanswered patches are

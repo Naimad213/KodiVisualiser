@@ -1,3 +1,9 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 95848eb | pre-release | importPath, useRobotPath: replace path in one undo step from Java or robot points.
+ * - 2026-12-28 | 2979949 | pre-release | gamepad, constructor: wire BrowserGamepad to connection and shut off on teardown.
+ * - 2026-12-28 | 6caa45f | pre-release | RobotPathResult, useRobotPath: return startMoved and user-facing summary text.
+ */
 /** What the whole interface shares: the path, its simulated run and the robot. */
 import { getContext, setContext } from "svelte";
 import { FIELD_SIZE } from "../lib/config/defaults";

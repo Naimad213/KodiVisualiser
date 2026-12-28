@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | PretendOpModes, run: accept gamepad frames and report gamepad1/gamepad2 telemetry.
+ */
 package com.kodivisualizer.harness;
 
 import com.kodivisualizer.KodiVisualizer;

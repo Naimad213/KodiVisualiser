@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 09b2ffe | pre-release | setControl: forget cached OpMode list on reattach so fresh list sends.
+ * - 2026-12-28 | dc6a35d | pre-release | changed: call opModeMoved before publishOpModes to zero gamepads fast.
+ */
 package com.kodivisualizer.core;
 
 /**

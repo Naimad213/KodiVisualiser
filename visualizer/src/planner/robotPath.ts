@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 95848eb | pre-release | corners, pathFromRobot: simplify live robot path into local waypoints.
+ * - 2026-12-28 | 6caa45f | pre-release | pathFromRobot: return startMoved flag so UI warns when heading was guessed.
+ */
 /** Turns a path the robot sent into waypoints to edit. */
 import { fromField, MAX_WAYPOINTS, type StartPose, type Waypoint } from "./model";
 

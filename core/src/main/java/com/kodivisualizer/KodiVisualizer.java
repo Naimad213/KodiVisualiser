@@ -3,6 +3,11 @@ package com.kodivisualizer;
 import com.kodivisualizer.core.Engine;
 import com.kodivisualizer.core.StartFrame;
 
+/*
+ * MOD LOG
+ * - 2026-12-28 | pre-release | pre-release | VERSION (L24): bump public version constant to 2.1.0.
+ */
+
 /**
  * What robot code calls. Every method is safe from any thread and none of them
  * waits for the network.
@@ -17,7 +22,7 @@ import com.kodivisualizer.core.StartFrame;
  * }</pre>
  */
 public final class KodiVisualizer {
-    public static final String VERSION = "2.0.0";
+    public static final String VERSION = "2.1.0";
 
     private static volatile StartFrame frame = new StartFrame(0, 0, 90);
 

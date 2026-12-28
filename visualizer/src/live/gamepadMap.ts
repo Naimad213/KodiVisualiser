@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 2979949 | pre-release | readStandard, travel, shortName: map W3C standard controller axes and buttons with dead zone.
+ */
 /** From a browser's controller to the values the robot takes. */
 import { GAMEPAD_BUTTONS, type GamepadValues } from "../protocol/messages";
 

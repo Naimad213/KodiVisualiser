@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 09b2ffe | pre-release | tick: poll publishOpModes on config ticks to catch missed SDK changes.
+ * - 2026-12-28 | dc6a35d | pre-release | open, close: run dedicated 50 ms kodi-gamepad watchdog thread and close hub first.
+ */
 package com.kodivisualizer.core;
 
 import java.io.IOException;

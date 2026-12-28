@@ -1,3 +1,7 @@
+<!--
+MOD LOG
+- 2026-12-28 | 95848eb | pre-release | inside, shortcut: allow Ctrl+Z/Y undo/redo while buttons have focus.
+-->
 <script lang="ts">
   import { onMount } from "svelte";
   import { AppState, provideApp } from "./view/app.svelte";

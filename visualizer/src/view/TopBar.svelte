@@ -1,3 +1,7 @@
+<!--
+MOD LOG
+- 2026-12-28 | 95848eb | pre-release | TopBar: add Import button and mount ImportDialog.
+-->
 <script lang="ts">
   import { Code, FileInput, FolderOpen, Monitor, Moon, Redo2, Save, Sun, Undo2 } from "@lucide/svelte";
   import wordmark from "../brand/kodikas-wordmark.svg";

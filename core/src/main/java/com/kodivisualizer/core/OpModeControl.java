@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | GamepadResult, applyGamepad, resetGamepad: add gamepad hook for active OpMode.
+ */
 package com.kodivisualizer.core;
 
 import java.util.List;

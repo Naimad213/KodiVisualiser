@@ -1,3 +1,9 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 09b2ffe | pre-release | publishOpModes, forgetOpModes: serialize OpMode broadcasts under lock, clear cache on reattach.
+ * - 2026-12-28 | dc6a35d | pre-release | receive, remove, watchGamepads, opModeMoved, close: wire gamepad frames lock-free and zero on stop.
+ * - 2026-12-28 | e821358 | pre-release | receive: pass gamepadSentAt to GamepadSlots and answer ping lock-free.
+ */
 package com.kodivisualizer.core;
 
 import com.google.gson.JsonElement;

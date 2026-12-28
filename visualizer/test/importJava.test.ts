@@ -231,6 +231,12 @@ describe("importing Java", () => {
     expect(errorOf('f.goTo(1, 2);\nlog("a); f.goTo(3, 4);\nf.goTo(5, 6);')).toContain("line 2");
   });
 
+  it("refuses a string literal with a trailing backslash before a newline", () => {
+    expect(errorOf('f.goTo(1, 2);\nlog("foo\\\n");\nf.goTo(3, 4);')).toContain("line 2");
+    expect(errorOf('f.goTo(1, 2);\nlog("foo\\\r\n");\nf.goTo(3, 4);')).toContain("line 2");
+    expect(errorOf("f.goTo(1, 2);\nchar c = '\\\n';\nf.goTo(3, 4);")).toContain("line 2");
+  });
+
   it("says when there is nothing to import", () => {
     expect(errorOf("")).toMatch(/no goTo/i);
     expect(errorOf("KodiVisualizer.startAt(1, 2, 3);")).toMatch(/no goTo/i);

@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2026-12-28 | 2979949 | pre-release | OpModeBar: add browser gamepad toggle, slot picker, controller selector, and status bar.
+- 2026-12-28 | uncommitted (verify-fix) | pre-release | style: drop redundant pressed hover rule already covered in app.css.
+-->
 <script lang="ts">
   import { CirclePlay, CircleStop, Cpu, Gamepad2, Play } from "@lucide/svelte";
   import { untrack } from "svelte";
@@ -167,12 +172,6 @@
     align-items: center;
     gap: 0.35rem 0.5rem;
     min-width: 0;
-  }
-
-  /* The shared hover color would hide that it is on, right where it was clicked. */
-  .pad .btn[aria-pressed="true"]:hover {
-    background: var(--lime);
-    border-color: var(--live-ink);
   }
 
   .named {

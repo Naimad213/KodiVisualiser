@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | GamepadState: add clamped stick, trigger, and button wire state.
+ * - 2026-12-28 | e821358 | pre-release | neutral: detect resting pad state for late-frame and rest gating.
+ */
 package com.kodivisualizer.core;
 
 import java.util.Locale;

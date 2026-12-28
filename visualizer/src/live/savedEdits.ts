@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | c160190 | pre-release | savedEdits: store confirmed config edits per robot in localStorage and plan reapply.
+ * - 2026-12-28 | 6caa45f | pre-release | Resend, shown, planReapply: include Java target name, live value, and saved value for review.
+ */
 /**
  * The edits the user made and the robot confirmed, kept in this browser. The
  * robot forgets them when it restarts, so they are held here until they are

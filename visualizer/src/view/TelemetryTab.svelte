@@ -1,3 +1,7 @@
+<!--
+MOD LOG
+- 2026-12-28 | 2190e6c | pre-release | script, template: use whole and tidyValue, round heading before wrap.
+-->
 <script lang="ts">
   import mark from "../brand/kodikas-mark-magenta.svg";
   import { tidyValue, whole } from "../live/format";

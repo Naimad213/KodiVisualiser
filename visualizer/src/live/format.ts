@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 2190e6c | pre-release | tidyValue, whole: format tiny float leftovers and -0 as "0".
+ */
 /** How numbers from the robot are written on screen. */
 
 /** Below this a number is a floating point leftover; TelemetryHub.java uses the same limit. */

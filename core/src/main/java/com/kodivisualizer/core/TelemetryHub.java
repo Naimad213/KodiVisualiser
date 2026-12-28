@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 2190e6c | pre-release | put, tiny: clamp float leftovers under 1e-5 to "0" so rows stay steady.
+ */
 package com.kodivisualizer.core;
 
 import java.util.ArrayList;

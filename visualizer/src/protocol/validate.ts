@@ -1,3 +1,8 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | dc6a35d | pre-release | gamepad, parseClientMessage, parseServerMessage: validate gamepad frames, status, and hello features.
+ * - 2026-12-28 | e821358 | pre-release | gamepad: validate finite sender timestamp t on gamepad messages.
+ */
 /**
  * Checks on incoming frames. A message that fails is dropped by the app and
  * answered with `error bad_message` by the robot. Unknown fields are ignored.

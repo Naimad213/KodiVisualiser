@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2026-12-28 | c160190 | pre-release | savedCard, copy: show persisted browser edits with copy, reapply, and clear controls.
+- 2026-12-28 | 6caa45f | pre-release | offer, reapply, cancelReapply, savedCard: preview diff and require two-step confirm before resend.
+-->
 <script lang="ts">
   import { ChevronRight, Copy, RotateCw, Send, Trash2, Undo2 } from "@lucide/svelte";
   import { socketUrl } from "../live/address";

@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2026-12-28 | 95848eb | pre-release | ImportDialog: add modal to paste Java code and import parsed path.
+- 2026-12-28 | 6caa45f | pre-release | ImportDialog: preview start pose, waypoints, and control-flow warnings before import.
+-->
 <script lang="ts">
   import { CircleAlert, CircleCheck, FileInput, TriangleAlert, X } from "@lucide/svelte";
   import { importJava } from "../planner/importJava";

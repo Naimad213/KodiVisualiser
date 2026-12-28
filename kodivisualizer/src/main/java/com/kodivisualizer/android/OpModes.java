@@ -1,3 +1,10 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 09b2ffe | pre-release | attach, startRefreshing, refresh, healState: poll SDK OpMode list every 500 ms after restart.
+ * - 2026-12-28 | dc6a35d | pre-release | LatestData, applyGamepad, resetGamepad, toSdk: write browser gamepad to linear and iterative OpModes.
+ * - 2026-12-28 | e821358 | pre-release | applyGamepad, clear: zero pad on DS race and reset edge detection.
+ * - 2026-12-28 | uncommitted (verify-fix) | pre-release | refresh: skip SDK polling when visualizer disabled or manager null.
+ */
 package com.kodivisualizer.android;
 
 import com.kodivisualizer.core.Engine;
@@ -127,6 +134,9 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
      * so one read at the start is not enough.
      */
     private void refresh() {
+        if (!Engine.INSTANCE.isEnabled() || manager == null) {
+            return;
+        }
         try {
             healState();
         } catch (Throwable e) {

@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2026-12-28 | 95848eb | pre-release | MAX_FILE_BYTES, MAX_WAYPOINTS: export path limits for Java and robot importers.
+ */
 /**
  * A path for the KodiPursuit follower. The start pose is placed on the field;
  * waypoints are in the robot's start frame, exactly as passed to `goTo`.
