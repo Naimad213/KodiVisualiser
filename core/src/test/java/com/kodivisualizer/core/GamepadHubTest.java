@@ -106,8 +106,11 @@ public class GamepadHubTest {
             calls.add("reset " + id);
         }
 
+        /** Whether the pad holds anything but zeros. */
         boolean moving(int id) {
-            return pads[id - 1] != null;
+            GamepadState pad = pads[id - 1];
+            return pad != null && (pad.leftStickX != 0 || pad.leftStickY != 0 || pad.rightStickX != 0
+                    || pad.rightStickY != 0 || pad.leftTrigger != 0 || pad.rightTrigger != 0 || pad.buttons != 0);
         }
     }
 
@@ -149,9 +152,30 @@ public class GamepadHubTest {
         hub.receive(client, "{\"type\":\"hello\",\"protocol\":1}");
     }
 
+    /** The clock of the apps, in milliseconds; it has nothing to do with the robot's. */
+    private double appTime() {
+        return clock.nanos / 1e6 + 7_000_000;
+    }
+
+    private void frame(App client, int id, double ly, double sentAt) {
+        hub.receive(client, "{\"type\":\"gamepad\",\"id\":" + id + ",\"t\":" + sentAt + ",\"lx\":0,\"ly\":" + ly
+                + ",\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":" + (ly == 0 ? 0 : 1) + "}");
+    }
+
+    /** A frame that arrives as soon as it was sent. With `ly` 0 it is neutral. */
     private void frame(App client, int id, double ly) {
-        hub.receive(client, "{\"type\":\"gamepad\",\"id\":" + id + ",\"lx\":0,\"ly\":" + ly
-                + ",\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":1}");
+        frame(client, id, ly, appTime());
+    }
+
+    /** A claim with the controller at rest, as the app makes it, and then a stick held at -0.5. */
+    private void drive(App client, int id) {
+        frame(client, id, 0);
+        frame(client, id, -0.5);
+        assertTrue(robotOf(link).moving(id));
+    }
+
+    private static Robot robotOf(OpModeLink link) {
+        return (Robot) link.control();
     }
 
     private void release(App client, int id) {
@@ -169,6 +193,7 @@ public class GamepadHubTest {
 
     @Test
     public void aFrameClaimsAFreeGamepadAndIsApplied() {
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertEquals(-0.5, robot.pads[0].leftStickY, 0);
         assertTrue(robot.pads[0].pressed(GamepadState.A));
@@ -182,6 +207,7 @@ public class GamepadHubTest {
 
     @Test
     public void aStickOutOfRangeIsClamped() {
+        drive(app, 1);
         frame(app, 1, -40);
         assertEquals(-1, robot.pads[0].leftStickY, 0);
     }
@@ -189,13 +215,13 @@ public class GamepadHubTest {
     @Test
     public void aBadFrameChangesNothing() {
         hub.receive(app, "{\"type\":\"gamepad\",\"id\":1,\"lx\":0}");
-        assertFalse(robot.moving(1));
+        assertEquals(0, robot.calls.size());
         assertTrue(app.types.contains("error"));
     }
 
     @Test
     public void aSecondAppIsRefusedAndHasNoEffect() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         frame(other, 1, 1);
         frame(other, 1, 1);
         assertEquals(-0.5, robot.pads[0].leftStickY, 0);
@@ -217,34 +243,33 @@ public class GamepadHubTest {
 
     @Test
     public void aRefusedAppDoesNotKeepTheOwnersGamepadAlive() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         clock.pass(200);
-        frame(other, 1, 1);
+        frame(other, 1, 0);
         clock.pass(100);
         hub.watchGamepads();
         assertFalse(robot.moving(1));
-        frame(other, 1, 1);
+        drive(other, 1);
         assertEquals(Arrays.asList("1 taken", "1 yours"), other.states);
     }
 
     @Test
     public void releaseZeroesAndFrees() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         release(app, 1);
         assertFalse(robot.moving(1));
         release(app, 1);
         assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
-        frame(other, 1, 1);
+        drive(other, 1);
         assertEquals(Arrays.asList("1 yours"), other.states);
     }
 
     /** Frames of one app arrive in order, so one after a release was sent after it, on purpose. */
     @Test
     public void aFrameAfterAReleaseIsANewClaimThatTheWatchdogStillCovers() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         release(app, 1);
-        frame(app, 1, -0.4);
-        assertTrue(robot.moving(1));
+        drive(app, 1);
         assertEquals(Arrays.asList("1 yours", "1 released", "1 yours"), app.states);
         clock.pass(300);
         hub.watchGamepads();
@@ -253,21 +278,22 @@ public class GamepadHubTest {
 
     @Test
     public void aDisconnectZeroesBothAndLaterFramesAreIgnored() {
-        frame(app, 1, -0.5);
-        frame(app, 2, -0.5);
+        drive(app, 1);
+        drive(app, 2);
         hub.remove(app);
         assertFalse(robot.moving(1));
         assertFalse(robot.moving(2));
         // Read from the socket before it was cut.
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
-        frame(other, 1, 1);
+        drive(other, 1);
         assertEquals(Arrays.asList("1 yours"), other.states);
     }
 
     @Test
     public void anotherAppsDisconnectChangesNothing() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         frame(other, 1, -0.5);
         hub.remove(other);
         assertTrue(robot.moving(1));
@@ -275,7 +301,7 @@ public class GamepadHubTest {
 
     @Test
     public void theWatchdogStopsAt300Milliseconds() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         clock.pass(299);
         hub.watchGamepads();
         assertTrue(robot.moving(1));
@@ -294,13 +320,286 @@ public class GamepadHubTest {
 
     @Test
     public void theWatchdogTreatsEachGamepadAlone() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         clock.pass(200);
-        frame(app, 2, -0.5);
+        drive(app, 2);
         clock.pass(100);
         hub.watchGamepads();
         assertFalse(robot.moving(1));
         assertTrue(robot.moving(2));
+    }
+
+    /** What an app sends every 20 ms, arriving `lag` milliseconds late. */
+    private void late(double lag, double ly) {
+        clock.pass(20);
+        frame(app, 1, ly, appTime() - lag);
+        hub.watchGamepads();
+    }
+
+    @Test
+    public void aFrameUpTo200MillisecondsLateStillCounts() {
+        drive(app, 1);
+        for (int i = 0; i < 50; i++) {
+            late(199, -0.7);
+        }
+        assertEquals(-0.7, robot.pads[0].leftStickY, 1e-6);
+    }
+
+    @Test
+    public void lagThatGrowsSteadilyStopsTheRobotWhileFramesKeepArriving() {
+        drive(app, 1);
+        int lag = 0;
+        int stopped = -1;
+        // Each frame takes 5 ms longer than the one before, so none is ever missing.
+        for (int elapsed = 20; elapsed <= 4000; elapsed += 20) {
+            lag += 5;
+            late(lag, -0.5);
+            if (robot.moving(1)) {
+                assertEquals("moved again", -1, stopped);
+            } else if (stopped < 0) {
+                stopped = elapsed;
+            }
+        }
+        // 200 ms of lag after 800 ms, and then 300 ms without a frame that counts.
+        assertEquals(1100, stopped, 20);
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+    }
+
+    @Test
+    public void lagThatAppearsAtOnceStopsTheRobot() {
+        drive(app, 1);
+        for (int i = 1; i <= 14; i++) {
+            late(2000, -1);
+            assertEquals(-0.5, robot.pads[0].leftStickY, 0);
+        }
+        late(2000, -1);
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+    }
+
+    /** The app starts on a slow link that then gets faster: the delay is counted from its best. */
+    @Test
+    public void theLeastDelayIsTheOneToBeat() {
+        double start = appTime();
+        frame(app, 1, 0, start - 150);
+        clock.pass(20);
+        frame(app, 1, 0);
+        frame(app, 1, -0.5);
+        assertTrue(robot.moving(1));
+        clock.pass(20);
+        frame(app, 1, -0.9, appTime() - 210);
+        assertEquals(-0.5, robot.pads[0].leftStickY, 0);
+    }
+
+    /** Zero is always safe, but an old one proves nothing about now. */
+    @Test
+    public void aLateNeutralFrameZeroesButKeepsNothingAlive() {
+        drive(app, 1);
+        clock.pass(250);
+        frame(app, 1, 0, appTime() - 2000);
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours"), app.states);
+        clock.pass(50);
+        hub.watchGamepads();
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+    }
+
+    @Test
+    public void aLateNeutralFrameDoesNotCountAsRest() {
+        drive(app, 1);
+        robot.start();
+        link.changed();
+        robot.init("Lift");
+        link.changed();
+        clock.pass(20);
+        // Sent before the change, so it says nothing about the stick after it.
+        frame(app, 1, 0, appTime() - 500);
+        frame(app, 1, -0.5);
+        assertFalse(robot.moving(1));
+        frame(app, 1, 0);
+        frame(app, 1, -0.5);
+        assertTrue(robot.moving(1));
+    }
+
+    /** The two clocks never run at exactly the same speed. */
+    private void drives(double partsPerMillion) {
+        frame(app, 1, 0);
+        double start = appTime();
+        long began = clock.nanos;
+        double sentAt = start;
+        for (int i = 1; i <= 3 * 3600 * 10; i++) {
+            clock.pass(100);
+            sentAt = start + (clock.nanos - began) / 1e6 * (1 + partsPerMillion / 1e6);
+            // The network adds up to 40 ms.
+            frame(app, 1, i % 2 == 0 ? -0.5 : -0.6, sentAt - i * 7 % 40);
+            assertEquals("frame " + i, i % 2 == 0 ? -0.5 : -0.6, robot.pads[0].leftStickY, 1e-6);
+            hub.watchGamepads();
+        }
+        assertEquals(Arrays.asList("1 yours"), app.states);
+        // After all that time late is still late.
+        clock.pass(20);
+        frame(app, 1, -1, sentAt - 250);
+        assertEquals(-0.5, robot.pads[0].leftStickY, 0);
+    }
+
+    @Test
+    public void threeHoursWithASlowAppClockStopNothing() {
+        drives(-200);
+    }
+
+    @Test
+    public void threeHoursWithAFastAppClockStopNothing() {
+        drives(200);
+    }
+
+    @Test
+    public void anAppClockThatJumpsBackStops() {
+        drive(app, 1);
+        for (int i = 0; i < 15; i++) {
+            late(60_000, -0.9);
+        }
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+    }
+
+    @Test
+    public void anAppClockThatJumpsForwardHasToRestFirstAndCannotGoBack() {
+        drive(app, 1);
+        late(-60_000, -0.9);
+        assertFalse(robot.moving(1));
+        // With the old clock again, everything is a minute late.
+        for (int i = 0; i < 15; i++) {
+            late(0, -0.9);
+            assertFalse(robot.moving(1));
+        }
+        assertEquals("1 released", app.states.get(app.states.size() - 1));
+    }
+
+    @Test
+    public void anAppClockThatStandsStillStops() {
+        drive(app, 1);
+        double frozen = appTime();
+        for (int i = 0; i < 30; i++) {
+            clock.pass(20);
+            frame(app, 1, -0.5, frozen);
+            hub.watchGamepads();
+        }
+        assertFalse(robot.moving(1));
+    }
+
+    /** Numbers so large that adding time to them changes nothing would never be late. */
+    @Test
+    public void anAbsurdTimeIsNeverInTime() {
+        for (double absurd : new double[] {1e300, -1e300, 1e17}) {
+            App client = new App();
+            hello(client);
+            frame(client, 1, 0, absurd);
+            frame(client, 1, -0.5, absurd);
+            assertFalse(robot.moving(1));
+            assertEquals(0, client.states.size());
+
+            drive(client, 1);
+            frame(client, 1, -0.9, absurd);
+            assertEquals(-0.5, robot.pads[0].leftStickY, 0);
+            frame(client, 1, 0, absurd);
+            assertFalse(robot.moving(1));
+            clock.pass(300);
+            hub.watchGamepads();
+            assertEquals(Arrays.asList("1 yours", "1 released"), client.states);
+        }
+    }
+
+    /** The network held 2 s of frames back and then delivers them all at once. */
+    private void burst(double stalledAt) {
+        for (int sent = 20; sent <= 2000; sent += 20) {
+            frame(app, 1, sent % 40 == 0 ? 0 : -1, stalledAt + sent);
+            assertFalse(robot.moving(1));
+        }
+    }
+
+    @Test
+    public void aBurstAfterAStallMovesNothingUntilTheAppLetsGo() {
+        drive(app, 1);
+        double stalledAt = appTime();
+        for (int i = 0; i < 40; i++) {
+            clock.pass(50);
+            hub.watchGamepads();
+        }
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+        burst(stalledAt);
+        // Even frames that are in time do not count before the release.
+        frame(app, 1, 0);
+        frame(app, 1, -1);
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+
+        release(app, 1);
+        drive(app, 1);
+        assertEquals(Arrays.asList("1 yours", "1 released", "1 yours"), app.states);
+    }
+
+    @Test
+    public void aBurstCannotTakeTheGamepadFromTheNextApp() {
+        drive(app, 1);
+        double stalledAt = appTime();
+        clock.pass(300);
+        hub.watchGamepads();
+        clock.pass(1700);
+        frame(other, 1, 0);
+        frame(app, 1, 0, stalledAt + 20);
+        frame(app, 1, -1, stalledAt + 40);
+        assertFalse(robot.moving(1));
+        frame(other, 1, -0.3);
+        frame(app, 1, 0, stalledAt + 60);
+        release(app, 1);
+        assertEquals(-0.3, robot.pads[0].leftStickY, 1e-6);
+        assertEquals(Arrays.asList("1 yours"), other.states);
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+        // It let go, so now it is asking.
+        frame(app, 1, 0);
+        assertEquals("1 taken", app.states.get(2));
+
+        // The other gamepad was not part of it.
+        drive(app, 2);
+    }
+
+    /** The robot itself stalled: its reader may run before its watchdog. */
+    @Test
+    public void aFrameCannotHideTheSilenceBeforeIt() {
+        drive(app, 1);
+        clock.pass(2000);
+        frame(app, 1, -1);
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours", "1 released"), app.states);
+        // The same for one who asks in that moment.
+        drive(other, 1);
+    }
+
+    @Test
+    public void anAppThatComesBackOnANewSocketStartsAfresh() {
+        drive(app, 1);
+        clock.pass(300);
+        hub.watchGamepads();
+        hub.remove(app);
+        App again = new App();
+        hello(again);
+        drive(again, 1);
+    }
+
+    @Test
+    public void anAppCutWhileItIsToldThatItWasSilentClaimsNothing() {
+        drive(app, 1);
+        app.onStatus = new Runnable() {
+            @Override
+            public void run() {
+                hub.remove(app);
+            }
+        };
+        clock.pass(300);
+        frame(app, 1, 0);
+        frame(app, 1, -1);
+        assertFalse(robot.moving(1));
+        drive(other, 1);
     }
 
     @Test
@@ -308,19 +607,85 @@ public class GamepadHubTest {
         App stranger = new App();
         frame(stranger, 1, -0.5);
         release(stranger, 1);
-        assertFalse(robot.moving(1));
+        assertEquals(0, robot.calls.size());
         assertEquals(0, stranger.types.size());
-        frame(app, 1, -0.5);
+        drive(app, 1);
         assertEquals(Arrays.asList("1 yours"), app.states);
     }
 
     @Test
-    public void anOpModeThatStopsLosesTheValuesAtOnce() {
+    public void aStickHeldAtTheClaimMovesNothingBeforeItWasAtRest() {
         frame(app, 1, -0.5);
+        frame(app, 1, -0.5);
+        assertFalse(robot.moving(1));
+        assertEquals(Arrays.asList("1 yours"), app.states);
+        // The next claim starts over, also right after a rest.
+        frame(app, 1, 0);
+        release(app, 1);
+        frame(app, 1, -0.5);
+        assertFalse(robot.moving(1));
+        drive(app, 1);
+    }
+
+    /** Zeroed at the change itself, and held there until the controller was at rest. */
+    private void mustRest() {
+        assertFalse(robot.moving(1));
+        for (int i = 0; i < 20; i++) {
+            clock.pass(20);
+            frame(app, 1, -0.5);
+            hub.watchGamepads();
+            assertFalse(robot.moving(1));
+        }
+        frame(app, 1, 0);
+        frame(app, 1, -0.5);
+        assertTrue(robot.moving(1));
+    }
+
+    /** Someone presses Start on the Driver Station while a stick is held in the browser. */
+    @Test
+    public void aStickHeldThroughStartMovesNothingBeforeItWasAtRest() {
+        robot.init("Drive");
+        link.changed();
+        drive(app, 1);
+        robot.start();
+        link.changed();
+        mustRest();
+        assertEquals(Arrays.asList("1 yours"), app.states);
+    }
+
+    @Test
+    public void aStickHeldThroughStopAndInitMovesNothingBeforeItWasAtRest() {
+        drive(app, 1);
+        robot.stop();
+        link.changed();
+        assertFalse(robot.moving(1));
+        robot.init("Drive");
+        link.changed();
+        mustRest();
+        robot.start();
+        link.changed();
+        mustRest();
+    }
+
+    @Test
+    public void aStickHeldThroughAnUnannouncedStartMovesNothing() {
+        robot.init("Drive");
+        link.changed();
+        drive(app, 1);
+        robot.start();
+        // No callback and no watchdog in between: the frame itself has to notice.
+        frame(app, 1, -0.5);
+        mustRest();
+    }
+
+    @Test
+    public void anOpModeThatStopsLosesTheValuesAtOnce() {
+        drive(app, 1);
         robot.stop();
         link.changed();
         assertFalse(robot.moving(1));
         // The app still holds the gamepad, but nothing receives it.
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
         frame(other, 1, 1);
@@ -329,100 +694,97 @@ public class GamepadHubTest {
 
         robot.init("Drive");
         link.changed();
-        assertFalse(robot.moving(1));
-        frame(app, 1, -0.5);
-        assertTrue(robot.moving(1));
+        mustRest();
         assertEquals("1 yours", app.states.get(2));
     }
 
     @Test
     public void anotherOpModeStartsWithoutTheOldValues() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         robot.init("Lift");
         link.changed();
-        assertFalse(robot.moving(1));
+        mustRest();
     }
 
     @Test
     public void theSameOpModeInitialisedAgainStartsWithoutTheOldValues() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         robot.init("Drive");
         link.changed();
-        assertFalse(robot.moving(1));
-    }
-
-    /** Start is not a new OpMode; a Driver Station gamepad carries over as well. */
-    @Test
-    public void startingTheInitialisedOpModeKeepsTheGamepad() {
-        robot.init("Drive");
-        link.changed();
-        frame(app, 1, -0.5);
-        robot.start();
-        link.changed();
-        assertTrue(robot.moving(1));
+        mustRest();
     }
 
     @Test
     public void theWatchdogNoticesAnOpModeChangeNobodyAnnounced() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         robot.init("Lift");
         hub.watchGamepads();
-        assertFalse(robot.moving(1));
+        mustRest();
     }
 
     @Test
     public void anAppCommandZeroesWithoutWaitingForTheWatchdog() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         hub.receive(other, "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"stop\"}");
         assertFalse(robot.moving(1));
     }
 
     @Test
-    public void theDriverStationWins() {
+    public void theDriverStationWinsAndLeavesTheAppAtRest() {
         robot.driverStation = true;
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
         robot.driverStation = false;
-        frame(app, 1, -0.5);
+        mustRest();
         robot.driverStation = true;
         frame(app, 1, -0.5);
         assertEquals(Arrays.asList("1 driverStation", "1 yours", "1 driverStation"), app.states);
+        robot.driverStation = false;
+        robot.pads[0] = null;
+        mustRest();
     }
 
     @Test
     public void aControlMayBeMissingAndArriveLater() {
         link.setControl(null);
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertEquals(Arrays.asList("1 noOpMode"), app.states);
         assertFalse(robot.moving(1));
         link.setControl(robot);
-        frame(app, 1, -0.5);
-        assertTrue(robot.moving(1));
+        mustRest();
         assertEquals(Arrays.asList("1 noOpMode", "1 yours"), app.states);
     }
 
     @Test
     public void aControlThatIsTakenAwayIsZeroedFirst() {
-        frame(app, 1, -0.5);
-        link.setControl(new Robot());
+        drive(app, 1);
+        Robot next = new Robot();
+        link.setControl(next);
         assertFalse(robot.moving(1));
+        frame(app, 1, -0.5);
+        assertFalse(next.moving(1));
+        drive(app, 1);
     }
 
     @Test
     public void aControlThatThrowsWhileApplyingIsZeroed() {
         robot.applyThrows = true;
-        frame(app, 1, -0.5);
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
         assertEquals(Arrays.asList("1 noOpMode"), app.states);
         // Said once, not 50 times a second.
         assertEquals(1, warnings.size());
+        robot.applyThrows = false;
+        mustRest();
     }
 
     @Test
     public void aResetThatThrowsStillFreesAndIsTriedAgain() {
-        frame(app, 1, -0.5);
-        frame(app, 2, -0.5);
+        drive(app, 1);
+        drive(app, 2);
         robot.resetThrows = true;
         clock.pass(300);
         hub.watchGamepads();
@@ -431,6 +793,7 @@ public class GamepadHubTest {
 
         // Until the old values are gone nobody writes new ones.
         robot.calls.clear();
+        frame(other, 1, 0);
         frame(other, 1, 1);
         assertEquals(Arrays.asList("1 noOpMode"), other.states);
         assertEquals(0, robot.calls.size());
@@ -443,29 +806,32 @@ public class GamepadHubTest {
 
     @Test
     public void aStateThatThrowsCountsAsNoOpMode() {
+        final boolean[] gone = {false};
         final Robot broken = new Robot() {
             @Override
             public State state() {
-                if (calls.contains("apply 1")) {
+                if (gone[0]) {
                     throw new IllegalStateException("gone");
                 }
                 return super.state();
             }
         };
         link.setControl(broken);
-        frame(app, 1, -0.5);
-        assertTrue(broken.moving(1));
+        drive(app, 1);
+        gone[0] = true;
         hub.watchGamepads();
         assertFalse(broken.moving(1));
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(broken.moving(1));
     }
 
     @Test
     public void closingZeroesAndTakesNothingMore() {
-        frame(app, 1, -0.5);
+        drive(app, 1);
         hub.close();
         assertFalse(robot.moving(1));
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
     }
@@ -479,9 +845,10 @@ public class GamepadHubTest {
                 hub.remove(app);
             }
         };
+        frame(app, 1, 0);
         frame(app, 1, -0.5);
         assertFalse(robot.moving(1));
-        frame(other, 1, 1);
+        drive(other, 1);
         assertEquals(Arrays.asList("1 yours"), other.states);
     }
 
@@ -492,6 +859,9 @@ public class GamepadHubTest {
 
         @Override
         public GamepadResult applyGamepad(int id, GamepadState pad) {
+            if (pad.leftStickY == 0) {
+                return super.applyGamepad(id, pad);
+            }
             inside.countDown();
             try {
                 go.await();
@@ -504,6 +874,8 @@ public class GamepadHubTest {
 
     private void race(Slow slow, Runnable stopping) throws Exception {
         link.setControl(slow);
+        frame(app, 1, 0);
+        slow.calls.clear();
         Thread applying = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -577,15 +949,18 @@ public class GamepadHubTest {
         holder.start();
         inside.await();
         try {
-            frame(app, 1, -0.5);
-            assertTrue(busy.moving(1));
+            drive(app, 1);
+            // An answer to a ping must not wait either: the app takes a late one for a slow link.
+            hub.receive(app, "{\"type\":\"ping\",\"t\":1}");
+            assertTrue(app.types.contains("pong"));
             clock.pass(300);
             hub.watchGamepads();
             assertFalse(busy.moving(1));
-            frame(app, 1, -0.5);
+            release(app, 1);
+            drive(app, 1);
             release(app, 1);
             assertFalse(busy.moving(1));
-            frame(app, 1, -0.5);
+            drive(app, 1);
             hub.remove(app);
             assertFalse(busy.moving(1));
         } finally {

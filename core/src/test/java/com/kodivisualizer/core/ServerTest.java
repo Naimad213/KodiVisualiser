@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -277,8 +276,34 @@ public class ServerTest {
         }
     }
 
-    private static final String FRAME = "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":-1,"
-            + "\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}";
+    private static String frame(int ly) {
+        return "{\"type\":\"gamepad\",\"id\":1,\"t\":" + System.nanoTime() / 1e6 + ",\"lx\":0,\"ly\":" + ly
+                + ",\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}";
+    }
+
+    /** Claim the gamepad at rest, then hold the stick up until the robot has it. */
+    private static void holdStick(Client client, Driven robot) throws Exception {
+        client.send(frame(0));
+        assertTrue(client.readType("gamepadStatus").contains("yours"));
+        client.send(frame(-1));
+        while (robot.pad.get() == null || robot.pad.get().leftStickY != -1) {
+            Thread.sleep(1);
+        }
+    }
+
+    /** Start the server again with a gamepad clock that stands still, so that its watchdog never fires. */
+    private void withoutWatchdog() throws IOException {
+        server.close();
+        server = new RobotServer(0, new Hub(new ConfigTree(Log.STDERR), telemetry, opModes, Log.STDERR,
+                new GamepadSlots.Clock() {
+                    @Override
+                    public long nanos() {
+                        return 0;
+                    }
+                }), Log.STDERR);
+        server.open();
+        port = server.getListeningPort();
+    }
 
     /** The ticker is stuck behind the hub's lock, and the first reset fails; the robot stops all the same. */
     @Test(timeout = 20_000)
@@ -288,27 +313,28 @@ public class ServerTest {
         try (Client client = hello(null)) {
             robot.block = true;
             robot.busy.await();
+            holdStick(client, robot);
             robot.throwOnce = true;
-            client.send(FRAME);
-            assertTrue(client.readType("gamepadStatus").contains("yours"));
             long before = System.nanoTime();
             assertTrue(client.readType("gamepadStatus").contains("released"));
             robot.awaitStopped();
             long waited = (System.nanoTime() - before) / 1_000_000;
-            assertTrue("stopped after " + waited + " ms", waited < 1000);
+            // 300 of silence, 50 to the next look and 50 to the second try; the rest is for a busy computer.
+            assertTrue("stopped after " + waited + " ms", waited < 500);
             assertEquals(1, robot.resets.get());
         } finally {
             robot.go.countDown();
         }
     }
 
+    /** By itself: with no watchdog, only the disconnect can stop it. */
     @Test(timeout = 20_000)
     public void aCutConnectionStopsTheGamepad() throws Exception {
+        withoutWatchdog();
         Driven robot = new Driven();
         opModes.setControl(robot);
         Client client = hello(null);
-        client.send(FRAME);
-        client.readType("gamepadStatus");
+        holdStick(client, robot);
         client.close();
         robot.awaitStopped();
     }
@@ -318,9 +344,7 @@ public class ServerTest {
         Driven robot = new Driven();
         opModes.setControl(robot);
         try (Client client = hello(null)) {
-            client.send(FRAME);
-            client.readType("gamepadStatus");
-            assertNotNull(robot.pad.get());
+            holdStick(client, robot);
             server.close();
             // At once, not by the watchdog.
             assertNull(robot.pad.get());

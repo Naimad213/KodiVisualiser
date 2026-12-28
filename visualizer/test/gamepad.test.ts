@@ -128,13 +128,24 @@ type Sent = Record<string, unknown> & { type: string };
 
 class FakeSocket implements Socket {
   sent: Sent[] = [];
+  /** Pings that have no answer yet, and when they came. */
+  asked: { t: number; at: number }[] = [];
   bufferedAmount = 0;
   onopen: Socket["onopen"] = null;
   onmessage: Socket["onmessage"] = null;
   onclose: Socket["onclose"] = null;
   onerror: Socket["onerror"] = null;
   send(data: string) {
-    this.sent.push(JSON.parse(data));
+    const message: Sent = JSON.parse(data);
+    this.sent.push(message);
+    if (message.type === "ping") this.asked.push({ t: message.t as number, at: this.now() });
+  }
+  constructor(private now: () => number) {}
+  /** Answer the pings that are at least this old, in order. */
+  answer(roundTrip: number) {
+    while (this.asked.length > 0 && this.now() - this.asked[0].at >= roundTrip) {
+      this.say({ type: "pong", t: this.asked.shift()!.t });
+    }
   }
   close() {}
   say(message: ServerMessage) {
@@ -161,13 +172,19 @@ describe("driving from the browser", () => {
   let gamepad: BrowserGamepad;
   /** Timers the connection keeps by itself. */
   let idleTimers: number;
+  /** How long the robot's answer to a ping takes. */
+  let roundTrip: number;
 
   const socket = () => sockets.at(-1)!;
-  const frames = (from = socket()) => from.sent.filter((m) => m.type.startsWith("gamepad"));
+  /** Everything sent about gamepads, without the time each frame carries. */
+  const frames = (from = socket()) =>
+    from.sent.filter((m) => m.type.startsWith("gamepad")).map(({ t: _, ...rest }) => rest);
+  const probes = () => socket().sent.filter((m) => m.type === "ping");
   const last = () => frames().at(-1);
   const wait = (ms: number) => {
     for (let t = 0; t < ms; t += 20) {
       clock += 20;
+      sockets.at(-1)?.answer(roundTrip);
       vi.advanceTimersByTime(20);
     }
   };
@@ -193,6 +210,7 @@ describe("driving from the browser", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     clock = 0;
+    roundTrip = 0;
     sockets = [];
     pads = [pad()];
     window = new EventTarget();
@@ -200,7 +218,7 @@ describe("driving from the browser", () => {
     getGamepads = () => pads;
     link = new RobotConnection(
       () => {
-        sockets.push(new FakeSocket());
+        sockets.push(new FakeSocket(() => clock));
         return socket();
       },
       () => clock,
@@ -297,12 +315,25 @@ describe("driving from the browser", () => {
       expect(last()).toMatchObject({ ly: -1 });
       link.runOpMode("start");
       // The neutral frame goes out before the command.
-      expect(socket().sent.at(-2)).toEqual(neutral());
+      expect(socket().sent.at(-2)).toMatchObject(neutral());
       expect(socket().sent.at(-1)).toMatchObject({ type: "opMode", action: "start" });
       opMode("Drive", "RUNNING");
       wait(200);
       expect(gamepad.state).toBe("centring");
       expect(last()).toEqual(neutral());
+    });
+
+    /** The robot takes nothing after a change until it has seen a zero sent after it. */
+    it("sends a zero after every change, also when one just went out", () => {
+      opMode("Drive", "INIT");
+      gamepad.turnOn(1);
+      status("yours");
+      wait(20);
+      const before = frames().length;
+      opMode("Drive", "RUNNING");
+      expect(frames().slice(before)).toEqual([neutral()]);
+      status("driverStation");
+      expect(frames().slice(before)).toEqual([neutral(), neutral()]);
     });
 
     it("carries on by itself at a start with the pad at rest", () => {
@@ -353,9 +384,12 @@ describe("driving from the browser", () => {
       stick(-1);
       wait(20);
       expect(last()).toMatchObject({ ly: -1 });
-      for (const frame of frames()) {
+      const sent = socket().sent.filter((m) => m.type === "gamepad");
+      for (const frame of sent) {
         expect(parseClientMessage(JSON.stringify(frame))).toEqual({ ok: true, message: frame });
       }
+      // Each says when it was sent.
+      expect(sent.at(-1)!.t).toBe(clock);
     });
 
     it("drives gamepad 2 when that is chosen", () => {
@@ -389,6 +423,109 @@ describe("driving from the browser", () => {
       stick(0);
       wait(20);
       expect(last()).toEqual(neutral());
+    });
+  });
+
+  describe("a slow link", () => {
+    const turnOnAtRest = () => {
+      opMode("Drive", "RUNNING");
+      gamepad.turnOn(1);
+      status("yours");
+    };
+
+    it("asks for an answer about every 200 ms while on, and not otherwise", () => {
+      wait(900);
+      expect(probes()).toHaveLength(1);
+      driving();
+      const before = probes().length;
+      wait(2000);
+      // Ten of its own and the two that go out each second anyway.
+      expect(probes().length - before).toBeGreaterThanOrEqual(11);
+      expect(probes().length - before).toBeLessThanOrEqual(13);
+      gamepad.turnOff();
+      const after = probes().length;
+      wait(900);
+      expect(probes().length - after).toBeLessThanOrEqual(1);
+    });
+
+    it("does not move anything before an answer came in under 250 ms", () => {
+      roundTrip = 260;
+      turnOnAtRest();
+      wait(1000);
+      expect(gamepad.state).toBe("centring");
+      expect(gamepad.message).toMatch(/slow/);
+      stick(-1);
+      wait(100);
+      expect(last()).toEqual(neutral());
+      stick(0);
+      roundTrip = 240;
+      wait(500);
+      expect(gamepad.state).toBe("on");
+      expect(gamepad.message).toMatch(/On/);
+    });
+
+    it("does not count an answer from before it was turned on", () => {
+      roundTrip = 200;
+      turnOnAtRest();
+      wait(180);
+      gamepad.turnOff();
+      turnOnAtRest();
+      wait(40);
+      expect(gamepad.state).toBe("centring");
+      wait(180);
+      expect(gamepad.state).toBe("on");
+    });
+
+    it("turns off when an answer is missing for 500 ms, and lets go", () => {
+      driving();
+      stick(-1);
+      wait(20);
+      roundTrip = 2000;
+      const before = frames().length;
+      let elapsed = 0;
+      while (gamepad.state === "on" && elapsed < 3000) {
+        wait(20);
+        elapsed += 20;
+      }
+      expect(elapsed).toBeGreaterThan(480);
+      // The next question may have been up to 200 ms away.
+      expect(elapsed).toBeLessThanOrEqual(740);
+      expect(gamepad.reason).toMatch(/too slow/);
+      expect(frames().slice(before).slice(-2)).toEqual([neutral(), release()]);
+      wait(3000);
+      expect(gamepad.state).toBe("off");
+    });
+
+    it("turns off for an answer that took too long, even if no poll saw it missing", () => {
+      driving();
+      roundTrip = Infinity;
+      wait(300);
+      const { t } = socket().asked[0];
+      clock = t + 501;
+      socket().say({ type: "pong", t });
+      expect(gamepad.state).toBe("off");
+      expect(gamepad.reason).toMatch(/too slow/);
+    });
+
+    it("turns off with that reason when the link was slow from the start, and can try again", () => {
+      roundTrip = 2000;
+      turnOnAtRest();
+      wait(600);
+      expect(gamepad.state).toBe("off");
+      expect(gamepad.reason).toMatch(/too slow/);
+      expect(frames().filter((f) => f.type === "gamepad")).toEqual(
+        frames().filter((f) => f.type === "gamepad").map(() => neutral()),
+      );
+      roundTrip = 20;
+      wait(3000);
+      driving();
+    });
+
+    it("keeps driving at an ordinary round trip", () => {
+      roundTrip = 60;
+      turnOnAtRest();
+      wait(5000);
+      expect(gamepad.state).toBe("on");
     });
   });
 

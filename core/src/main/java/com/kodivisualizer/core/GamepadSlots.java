@@ -1,5 +1,6 @@
 package com.kodivisualizer.core;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -17,13 +18,27 @@ import java.util.concurrent.TimeUnit;
  * only queues. In particular nothing in here may take the hub's lock, which can be
  * held for a whole config walk.
  *
- * <p>Frames of one app arrive in order. A frame after its release, or after the
- * watchdog freed the slot, was therefore sent later on purpose and claims it anew;
- * the watchdog covers that claim like the first. Frames of a removed client are ignored.
+ * <p>Frames of one app arrive in order, but maybe late: a network that stalls keeps
+ * them and delivers them all at once. So a frame after the app's release was sent
+ * later on purpose and claims the slot anew, while after the watchdog ended a claim
+ * the app's frames count for nothing until its release has arrived. Frames of a
+ * removed client are ignored.
  */
 final class GamepadSlots {
     /** An owner silent for this long loses the gamepad. */
     static final long SILENCE_NANOS = TimeUnit.MILLISECONDS.toNanos(300);
+    /** A frame that took this much longer than the quickest one of its claim is too old to act on. */
+    private static final double LATE_MS = 200;
+    /**
+     * How much later the quickest frame may seem per millisecond of claim. The clocks
+     * of two devices differ by up to about 0.0002, which would add up to
+     * {@link #LATE_MS} in under 20 minutes; this leaves room and forgives real lag
+     * only 1 ms per second.
+     */
+    private static final double DRIFT = 0.001;
+    /** Past this a double no longer counts single milliseconds, so lateness would not show. */
+    private static final double MAX_SENT_AT = 1L << 53;
+    private static final double NANOS_PER_MS = 1e6;
 
     /** What an app is told about a gamepad it uses or asked for. */
     enum Status {
@@ -52,13 +67,26 @@ final class GamepadSlots {
     private static final class Slot {
         final int id;
         Hub.Client owner;
+        /** When the last frame that was in time arrived. */
         long lastFrame;
+        /**
+         * The least of (arrival - time sent) in this claim, in milliseconds, let rise
+         * by {@link #DRIFT} up to `delayAt`. The two clocks are unrelated, so alone it
+         * means nothing; a frame is late by how far it is above this.
+         */
+        double leastDelay;
+        long delayAt;
+        /** Zeros are applied until the app was seen at rest, so a held stick starts nothing. */
+        boolean needsRest;
         /** The control that may still hold values from the app, or null. */
         OpModeControl written;
         /** Resetting `written` failed. Nothing is applied until it has worked. */
         boolean resetOwed;
         /** What each app was told last. An app told "released" is not listed. */
         final Map<Hub.Client, Status> told = new IdentityHashMap<>();
+        /** Apps the watchdog ended here. Old frames of theirs may still arrive, up to their release. */
+        final Set<Hub.Client> lapsed =
+                Collections.newSetFromMap(new IdentityHashMap<Hub.Client, Boolean>());
 
         Slot(int id) {
             this.id = id;
@@ -86,21 +114,58 @@ final class GamepadSlots {
         this.clock = clock;
     }
 
-    void frame(Hub.Client client, int id, GamepadState pad) {
+    /** @param sentAt when the app sent it, in milliseconds of the app's own clock */
+    void frame(Hub.Client client, int id, GamepadState pad, double sentAt) {
         synchronized (lock) {
-            if (closed || !ready.contains(client)) {
+            if (closed) {
                 return;
             }
             Slot slot = slots[id - 1];
+            long now = clock.nanos();
+            // The watchdog's thread may be behind, and this frame must not hide the silence.
+            endIfSilent(slot, now);
+            if (!ready.contains(client) || slot.lapsed.contains(client)) {
+                return;
+            }
             if (slot.owner != null && slot.owner != client) {
                 tell(slot, client, Status.TAKEN);
                 return;
             }
-            slot.owner = client;
-            slot.lastFrame = clock.nanos();
+            boolean absurd = !(Math.abs(sentAt) <= MAX_SENT_AT);
+            if (slot.owner == null) {
+                if (absurd) {
+                    return;
+                }
+                slot.owner = client;
+                slot.needsRest = true;
+                slot.leastDelay = delay(now, sentAt);
+                slot.delayAt = now;
+            }
+            boolean late = absurd || late(slot, now, sentAt);
+            if (!late) {
+                slot.lastFrame = now;
+            } else if (!pad.neutral()) {
+                return;
+            }
             lookAtOpMode();
-            tell(slot, client, apply(slot, pad));
+            tell(slot, client, apply(slot, pad, late));
         }
+    }
+
+    private static double delay(long now, double sentAt) {
+        return now / NANOS_PER_MS - sentAt;
+    }
+
+    private static boolean late(Slot slot, long now, double sentAt) {
+        double delay = delay(now, sentAt);
+        double least = slot.leastDelay + (now - slot.delayAt) / NANOS_PER_MS * DRIFT;
+        slot.leastDelay = Math.min(least, delay);
+        slot.delayAt = now;
+        if (delay < least - LATE_MS) {
+            // Everything before this was late without showing it, or the app's clock jumped.
+            slot.needsRest = true;
+        }
+        return delay > least + LATE_MS;
     }
 
     /** The app lets go. From an app that does not own the slot this only ends its asking. */
@@ -110,6 +175,7 @@ final class GamepadSlots {
                 return;
             }
             Slot slot = slots[id - 1];
+            slot.lapsed.remove(client);
             if (slot.owner == client) {
                 free(slot);
             }
@@ -122,6 +188,7 @@ final class GamepadSlots {
         synchronized (lock) {
             for (Slot slot : slots) {
                 slot.told.remove(client);
+                slot.lapsed.remove(client);
                 if (slot.owner == client) {
                     free(slot);
                 }
@@ -143,15 +210,20 @@ final class GamepadSlots {
             lookAtOpMode();
             long now = clock.nanos();
             for (Slot slot : slots) {
-                Hub.Client silent = slot.owner;
-                if (silent != null && now - slot.lastFrame >= SILENCE_NANOS) {
-                    free(slot);
-                    tell(slot, silent, Status.RELEASED);
-                }
+                endIfSilent(slot, now);
                 if (slot.resetOwed) {
                     zero(slot);
                 }
             }
+        }
+    }
+
+    private void endIfSilent(Slot slot, long now) {
+        Hub.Client silent = slot.owner;
+        if (silent != null && now - slot.lastFrame >= SILENCE_NANOS) {
+            slot.lapsed.add(silent);
+            free(slot);
+            tell(slot, silent, Status.RELEASED);
         }
     }
 
@@ -165,8 +237,9 @@ final class GamepadSlots {
     }
 
     /**
-     * Zero both gamepads if the OpMode stopped or another run began. The owners stay:
-     * their next frame goes to the new OpMode, as a Driver Station gamepad's would.
+     * Zero both gamepads if the OpMode or its status changed, a start included. The
+     * owners stay, but move nothing before they were seen at rest: someone may press
+     * Start on the Driver Station while a stick is held in the browser.
      */
     private void lookAtOpMode() {
         OpModeControl nextControl = opModes.control();
@@ -176,28 +249,38 @@ final class GamepadSlots {
         } catch (Throwable e) {
             failed("could not read the OpMode state", e);
         }
-        boolean same = nextControl == control && sameRun(state, next);
+        boolean same = nextControl == control && same(state, next);
         control = nextControl;
         state = next;
         if (!same) {
             for (Slot slot : slots) {
+                slot.needsRest = true;
                 zero(slot);
             }
         }
     }
 
-    /** Whether nothing stopped or changed in between; only a start may have happened. */
-    private static boolean sameRun(OpModeControl.State before, OpModeControl.State after) {
+    private static boolean same(OpModeControl.State before, OpModeControl.State after) {
         if (before == null || after == null) {
             return before == after;
         }
-        boolean started = before.status == OpModeControl.Status.INIT
-                && after.status == OpModeControl.Status.RUNNING;
-        return String.valueOf(before.name).equals(String.valueOf(after.name))
-                && (before.status == after.status || started);
+        return before.status == after.status
+                && String.valueOf(before.name).equals(String.valueOf(after.name));
     }
 
-    private Status apply(Slot slot, GamepadState pad) {
+    /** Apply a frame, or zeros while the app has to rest. A late frame says nothing about rest now. */
+    private Status apply(Slot slot, GamepadState pad, boolean late) {
+        if (pad.neutral() && !late) {
+            slot.needsRest = false;
+        }
+        Status status = write(slot, slot.needsRest ? GamepadState.REST : pad);
+        if (status != Status.YOURS) {
+            slot.needsRest = true;
+        }
+        return status;
+    }
+
+    private Status write(Slot slot, GamepadState pad) {
         if (slot.resetOwed) {
             zero(slot);
         }

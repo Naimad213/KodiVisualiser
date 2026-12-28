@@ -86,22 +86,26 @@ final class Hub {
         }
         // These take no `lock`: a config walk may hold it while the robot must stop.
         if (message.type.equals("gamepad")) {
-            gamepads.frame(client, message.gamepadId, message.gamepad);
+            gamepads.frame(client, message.gamepadId, message.gamepad, message.gamepadSentAt);
             return;
         }
         if (message.type.equals("gamepadRelease")) {
             gamepads.release(client, message.gamepadId);
             return;
         }
+        if (message.type.equals("ping")) {
+            // The app judges by the answer whether the link is quick enough to drive, and
+            // this client's gamepad frames wait behind its ping.
+            if (ready.contains(client)) {
+                client.send(Messages.pong(message.t));
+            }
+            return;
+        }
         synchronized (lock) {
             if (message.type.equals("hello")) {
                 hello(client, message.protocol);
             } else if (ready.contains(client)) {
-                if (message.type.equals("ping")) {
-                    client.send(Messages.pong(message.t));
-                } else {
-                    patch(client, message);
-                }
+                patch(client, message);
             }
         }
     }

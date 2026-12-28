@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { startMockServer, type MockServer } from "../mock/server";
-import type { ClientMessage, GamepadId, GamepadValues, ServerMessage } from "../src/protocol/messages";
+import { GamepadSlots } from "../mock/slots";
+import { RobotConnection, type Socket } from "../src/live/connection.svelte";
+import { BrowserGamepad } from "../src/live/gamepad.svelte";
+import { NEUTRAL, isNeutral } from "../src/live/gamepadMap";
+import type {
+  ActiveOpMode,
+  ClientMessage,
+  GamepadId,
+  GamepadValues,
+  ServerMessage,
+} from "../src/protocol/messages";
 import { parseServerMessage } from "../src/protocol/validate";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
@@ -42,7 +52,7 @@ const connect = async () => {
 };
 
 const pad = (values: Partial<GamepadValues> = {}, id: GamepadId = 1): ClientMessage => ({
-  type: "gamepad", id, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0, ...values,
+  type: "gamepad", id, t: performance.now(), lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0, ...values,
 });
 
 let requestId = 0;
@@ -198,9 +208,10 @@ describe("mock robot", () => {
 
   describe("gamepad", () => {
     let hold: ReturnType<typeof setInterval> | undefined;
-    /** Send the same values every 20 ms, as the app does. */
+    /** Send the same values every 20 ms, as the app does, after a moment at rest. */
     const holding = (values: Partial<GamepadValues>) => {
       clearInterval(hold);
+      send(pad());
       send(pad(values));
       hold = setInterval(() => send(pad(values)), 20);
     };
@@ -262,6 +273,7 @@ describe("mock robot", () => {
 
     it("stops by itself when the frames stop", async () => {
       await drive();
+      send(pad());
       send(pad({ ly: -1 }));
       expect(await next("gamepadStatus")).toMatchObject({ state: "yours" });
       expect(await next("gamepadStatus")).toMatchObject({ state: "released" });
@@ -272,6 +284,7 @@ describe("mock robot", () => {
       await drive();
       const { client, messages } = await connect();
       await vi.waitFor(() => expect(messages.some((m) => m.type === "opModes")).toBe(true));
+      client.send(JSON.stringify(pad()));
       const theirs = setInterval(() => client.send(JSON.stringify(pad({ ly: -1 }))), 20);
       try {
         await vi.waitFor(() =>
@@ -325,4 +338,284 @@ describe("mock robot", () => {
     send({ type: "ping", t: 42 });
     expect(await next("pong")).toEqual({ type: "pong", t: 42 });
   });
+});
+
+/** Checks the mock's copy of the robot's rules, with a clock turned by hand. */
+describe("the mock's gamepad slots", () => {
+  let now: number;
+  let active: ActiveOpMode;
+  let pads: Record<GamepadId, GamepadValues>;
+  let told: string[];
+  let slots: GamepadSlots<string>;
+  const up = { ...NEUTRAL, ly: -1 };
+  const frame = (values: GamepadValues, lag = 0, client = "app") =>
+    slots.frame(client, { type: "gamepad", id: 1, t: now - lag, ...values });
+  const later = (ms: number) => {
+    now += ms;
+    slots.watch();
+  };
+  const drive = (client = "app") => {
+    frame(NEUTRAL, 0, client);
+    frame(up, 0, client);
+    expect(pads[1]).toEqual(up);
+  };
+
+  beforeEach(() => {
+    now = 50;
+    active = { name: "Drive", status: "RUNNING" };
+    pads = { 1: NEUTRAL, 2: NEUTRAL };
+    told = [];
+    slots = new GamepadSlots(
+      {
+        active: () => active,
+        applyGamepad: (id, values) => {
+          if (active.status === "STOPPED") return false;
+          pads[id] = values;
+          return true;
+        },
+        resetGamepad: (id) => (pads[id] = NEUTRAL),
+      },
+      (client, id, state) => told.push(`${client} ${id} ${state}`),
+      () => now,
+    );
+  });
+
+  it("stops when lag grows although frames keep coming", () => {
+    drive();
+    let stopped = 0;
+    for (let i = 1; i <= 100; i++) {
+      later(20);
+      frame(up, i * 5);
+      if (!stopped && isNeutral(pads[1])) stopped = i * 20;
+    }
+    expect(stopped).toBeGreaterThan(1000);
+    expect(stopped).toBeLessThan(1200);
+    expect(pads[1]).toEqual(NEUTRAL);
+    expect(told).toEqual(["app 1 yours", "app 1 released"]);
+  });
+
+  it("ignores a burst after a stall until the app lets go, also while another app drives", () => {
+    drive();
+    later(2000);
+    expect(pads[1]).toEqual(NEUTRAL);
+    for (let lag = 1980; lag >= 0; lag -= 20) frame(lag % 40 ? NEUTRAL : up, lag);
+    expect(pads[1]).toEqual(NEUTRAL);
+    drive("other");
+    frame(NEUTRAL);
+    expect(pads[1]).toEqual(up);
+    slots.release("other", 1);
+    slots.release("app", 1);
+    drive();
+    expect(told).toEqual([
+      "app 1 yours", "app 1 released", "other 1 yours", "other 1 released", "app 1 yours",
+    ]);
+  });
+
+  it("applies a late zero, which keeps nothing alive", () => {
+    drive();
+    later(250);
+    frame(NEUTRAL, 2000);
+    expect(pads[1]).toEqual(NEUTRAL);
+    later(50);
+    expect(told).toEqual(["app 1 yours", "app 1 released"]);
+  });
+
+  it("wants the controller at rest after each change of the OpMode", () => {
+    active = { name: "Drive", status: "INIT" };
+    frame(up);
+    expect(pads[1]).toEqual(NEUTRAL);
+    drive();
+    for (const status of ["RUNNING", "STOPPED", "INIT"] as const) {
+      active = { name: status === "STOPPED" ? null : "Drive", status };
+      slots.watch();
+      expect(pads[1]).toEqual(NEUTRAL);
+      frame(up);
+      frame(NEUTRAL, 500);
+      frame(up);
+      expect(pads[1]).toEqual(NEUTRAL);
+      if (status !== "STOPPED") drive();
+    }
+  });
+
+  it("allows for clocks that drift apart", () => {
+    for (const drift of [-0.0002, 0.0002]) {
+      const start = now;
+      drive();
+      while (now - start < 3 * 3600_000) {
+        now += 100;
+        frame(up, (now - start) * drift);
+        slots.watch();
+      }
+      expect(pads[1]).toEqual(up);
+      slots.release("app", 1);
+    }
+  });
+
+  it("takes a clock that jumps, stands still or is absurd for late", () => {
+    for (const lag of [60_000, -60_000, 1e300, -1e300]) {
+      drive();
+      frame({ ...up, lx: 1 }, lag);
+      expect(pads[1].lx).toBe(0);
+      slots.release("app", 1);
+    }
+    drive();
+    const t = now;
+    for (let i = 0; i < 30; i++) {
+      later(20);
+      slots.frame("app", { type: "gamepad", id: 1, t, ...up });
+    }
+    expect(pads[1]).toEqual(NEUTRAL);
+  });
+});
+
+/** The app's own code against the mock, over a socket whose way to the robot can be slow. */
+describe("the app driving the mock", () => {
+  let lag: number;
+  let link: RobotConnection;
+  let gamepad: BrowserGamepad;
+  let axes: number[];
+  /** What the OpMode got that was not zero, and the last values it got. */
+  let moves: number;
+  let latest: GamepadValues;
+
+  class SlowSocket implements Socket {
+    onopen: Socket["onopen"] = null;
+    onmessage: Socket["onmessage"] = null;
+    onclose: Socket["onclose"] = null;
+    onerror: Socket["onerror"] = null;
+    #ws: WebSocket;
+    #last = 0;
+    constructor(url: string) {
+      this.#ws = new WebSocket(url);
+      this.#ws.on("open", () => this.onopen?.({}));
+      this.#ws.on("message", (data) => this.onmessage?.({ data: data.toString() }));
+      this.#ws.on("close", () => this.onclose?.({}));
+      this.#ws.on("error", () => {});
+    }
+    send(data: string) {
+      // In order, as TCP delivers.
+      this.#last = Math.max(this.#last, performance.now() + lag);
+      setTimeout(() => {
+        if (this.#ws.readyState === WebSocket.OPEN) this.#ws.send(data);
+      }, this.#last - performance.now());
+    }
+    close() {
+      this.#ws.close();
+    }
+  }
+
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = (check: () => void) => vi.waitFor(check, { timeout: 4000, interval: 5 });
+  /** The Driver Station's buttons: they reach the robot past the app. */
+  const station = (message: { action: "init"; name: string } | { action: "start" | "stop" }) =>
+    server.robot.command({ type: "opMode", requestId: 1, ...message } as Extract<ClientMessage, { type: "opMode" }>);
+
+  beforeEach(async () => {
+    lag = 0;
+    moves = 0;
+    latest = NEUTRAL;
+    axes = [0, 0, 0, 0];
+    const apply = server.robot.applyGamepad.bind(server.robot);
+    vi.spyOn(server.robot, "applyGamepad").mockImplementation((id, values) => {
+      latest = values;
+      if (!isNeutral(values)) moves++;
+      return apply(id, values);
+    });
+    const reset = server.robot.resetGamepad.bind(server.robot);
+    vi.spyOn(server.robot, "resetGamepad").mockImplementation((id) => {
+      latest = NEUTRAL;
+      reset(id);
+    });
+    station({ action: "stop" });
+    station({ action: "init", name: "Drive" });
+    link = new RobotConnection((url) => new SlowSocket(url));
+    gamepad = new BrowserGamepad(link, {
+      now: () => performance.now(),
+      every: (ms, run) => {
+        const timer = setInterval(run, ms);
+        return () => clearInterval(timer);
+      },
+      getGamepads: () => [{
+        index: 0, id: "Pad", mapping: "standard", connected: true, axes,
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+      }],
+      window: new EventTarget(),
+      document: Object.assign(new EventTarget(), { hidden: false, hasFocus: () => true }),
+    });
+    link.connect(`ws://127.0.0.1:${server.port}`);
+    await until(() => expect(link.opMode.status).toBe("INIT"));
+  });
+
+  afterEach(() => {
+    gamepad.turnOff();
+    link.disconnect();
+  });
+
+  const turnOnAndPush = async () => {
+    axes[1] = 0;
+    gamepad.turnOn(1);
+    await until(() => expect(gamepad.state).toBe("on"));
+    axes[1] = -1;
+    await until(() => expect(latest.ly).toBe(-1));
+  };
+
+  it("does not lurch when the Driver Station starts or stops with a stick held", async () => {
+    await turnOnAndPush();
+    for (const step of [
+      { action: "start" }, { action: "stop" }, { action: "init", name: "Drive" }, { action: "start" },
+    ] as const) {
+      moves = 0;
+      expect(station(step)).toMatchObject({ ok: true });
+      await sleep(450);
+      expect(moves).toBe(0);
+      expect(gamepad.state).toBe("centring");
+      // Both rules are met by the same rest, so neither waits for the other.
+      if (step.action !== "stop") {
+        axes[1] = 0;
+        await until(() => expect(gamepad.state).toBe("on"));
+        axes[1] = -1;
+        await until(() => expect(latest.ly).toBe(-1));
+      }
+    }
+  });
+
+  it("takes a stick pushed right after a start with the controller at rest", async () => {
+    await turnOnAndPush();
+    axes[1] = 0;
+    await until(() => expect(latest).toEqual(NEUTRAL));
+    link.runOpMode("start");
+    await until(() => expect(link.opMode.status).toBe("RUNNING"));
+    await until(() => expect(gamepad.state).toBe("on"));
+    axes[1] = -1;
+    await until(() => expect(latest.ly).toBe(-1));
+    expect(gamepad.state).toBe("on");
+  });
+
+  it("stops when the way to the robot gets 2 s slower, and drives again after that", async () => {
+    station({ action: "start" });
+    await until(() => expect(link.opMode.status).toBe("RUNNING"));
+    await turnOnAndPush();
+    lag = 2000;
+    const since = performance.now();
+    await until(() => expect(latest).toEqual(NEUTRAL));
+    expect(performance.now() - since).toBeLessThan(600);
+    await until(() => expect(gamepad.state).toBe("off"));
+    expect(gamepad.reason).toBeTruthy();
+    lag = 0;
+    moves = 0;
+    // What was on its way arrives now; none of it moves the robot.
+    await sleep(2300);
+    expect(moves).toBe(0);
+    await turnOnAndPush();
+  }, 15_000);
+
+  it("never starts on a link that was 2 s slow from the beginning, and says why", async () => {
+    lag = 2000;
+    gamepad.turnOn(1);
+    axes[1] = -1;
+    await until(() => expect(gamepad.state).toBe("off"));
+    expect(gamepad.reason).toMatch(/too slow/);
+    await sleep(2300);
+    expect(moves).toBe(0);
+  }, 15_000);
 });

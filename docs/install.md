@@ -160,6 +160,7 @@ On a Control Hub:
 - [ ] A KodiPursuit run on the robot matches the simulated run closely enough to plan with
 - [ ] A controller in the browser drives a linear OpMode and an iterative one
 - [ ] The wheels stop within half a second when Wi-Fi drops while a stick is held
+- [ ] A stick held in the browser moves nothing when Start is pressed on the Driver Station
 - [ ] `setEnabled(false)` stops the page and the server, also after a restart
 
 After publishing to GitHub Pages:

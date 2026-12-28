@@ -64,8 +64,15 @@ export interface GamepadValues {
  */
 export type GamepadSlotState = 'yours' | 'taken' | 'driverStation' | 'noOpMode' | 'released';
 
-/** Send `gamepad` often: after 300 ms without one the robot zeroes the gamepad and releases it. */
-export type GamepadMessage = { type: 'gamepad'; id: GamepadId } & GamepadValues;
+/**
+ * Send `gamepad` often: after 300 ms without one that arrived in time the robot zeroes
+ * the gamepad, says `released` and ignores the app there until its `gamepadRelease`.
+ * `t` is the sender's own clock in milliseconds; a frame that took over 200 ms longer
+ * than the quickest one is too late, and the robot takes only zeros from it.
+ * After the claim and after each change of the OpMode or its status the robot applies
+ * zeros until one frame was all zeros.
+ */
+export type GamepadMessage = { type: 'gamepad'; id: GamepadId; t: number } & GamepadValues;
 
 export interface ProtocolError { code: ErrorCode; message: string }
 

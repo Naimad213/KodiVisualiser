@@ -336,8 +336,9 @@ describe("the gamepad's link", () => {
     link.releaseGamepad(1);
     expect(types()).toEqual(["hello", "ping"]);
     socket().say(hello(["gamepad"]));
+    clock = 1234.5;
     expect(link.sendGamepad(2, moving)).toBe(true);
-    expect(socket().sent.at(-1)).toEqual({ type: "gamepad", id: 2, ...moving });
+    expect(socket().sent.at(-1)).toEqual({ type: "gamepad", id: 2, t: 1234.5, ...moving });
     link.releaseGamepad(2);
     expect(socket().sent.at(-1)).toEqual({ type: "gamepadRelease", id: 2 });
     const old = socket();
@@ -360,11 +361,35 @@ describe("the gamepad's link", () => {
     expect(types().slice(-3)).toEqual(["gamepad", "gamepad", "gamepadRelease"]);
   });
 
-  it("still gives up on a silent robot while gamepad frames go out", () => {
+  it("hands the answers to probes to the gamepad and keeps them out of the shown latency", () => {
+    const answered: number[] = [];
+    link.gamepadListener = {
+      status() {}, opModeMoved() {}, linkEnded() {}, answered: (t) => answered.push(t),
+    };
+    link.probe(1);
+    expect(socket().sent).toEqual([]);
+    socket().open();
+    socket().say(hello(["gamepad"]));
+    const ping = socket().sent.at(-1)!;
+    clock = 10;
+    link.probe(10);
+    expect(socket().sent.at(-1)).toEqual({ type: "ping", t: 10 });
+    clock = 40;
+    socket().say({ type: "pong", t: ping.t as number });
+    expect(link.latencyMs).toBe(40);
+    expect(answered).toEqual([]);
+    clock = 400;
+    socket().say({ type: "pong", t: 10 });
+    expect(link.latencyMs).toBe(40);
+    expect(answered).toEqual([10]);
+  });
+
+  it("still gives up on a silent robot while gamepad frames and probes go out", () => {
     socket().open();
     socket().say(hello(["gamepad"]));
     for (let i = 0; i < 7; i++) {
       link.sendGamepad(1, moving);
+      link.probe(clock);
       tick(1000);
     }
     expect(link.state).not.toBe("live");

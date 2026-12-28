@@ -26,6 +26,9 @@ public final class GamepadState {
     /** Every bit that means something. */
     static final int ALL_BUTTONS = (1 << 15) - 1;
 
+    /** Nothing touched. */
+    static final GamepadState REST = new GamepadState(0, 0, 0, 0, 0, 0, 0);
+
     public final float leftStickX;
     public final float leftStickY;
     public final float rightStickX;
@@ -54,6 +57,12 @@ public final class GamepadState {
     /** Whether a button, one of the constants above, is held. */
     public boolean pressed(int button) {
         return (buttons & button) != 0;
+    }
+
+    /** Whether nothing is touched. */
+    boolean neutral() {
+        return leftStickX == 0 && leftStickY == 0 && rightStickX == 0 && rightStickY == 0
+                && leftTrigger == 0 && rightTrigger == 0 && buttons == 0;
     }
 
     @Override

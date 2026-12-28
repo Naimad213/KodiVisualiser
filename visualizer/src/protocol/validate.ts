@@ -110,6 +110,7 @@ function gamepad(raw: Fields): GamepadMessage {
   return {
     type: "gamepad",
     id,
+    t: finite(raw.t, "t"),
     lx: clamped("lx", -1),
     ly: clamped("ly", -1),
     rx: clamped("rx", -1),

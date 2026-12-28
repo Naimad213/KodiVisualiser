@@ -111,12 +111,15 @@ button, so keep the Driver Station within reach, and it is not for matches.
    button on it. Browsers hide a controller until then.
 3. Next to the OpMode buttons choose Gamepad 1 or 2 and press **Use controller**.
    You turn it on each time; the app never does it by itself.
-4. Let go of the sticks and buttons once. Nothing moves before that, and the app
-   asks for it again whenever an OpMode is initialized, started or stopped.
+4. Let go of the sticks and buttons once. Nothing moves before that, and it is
+   needed again whenever an OpMode is initialized, started or stopped, also from
+   the Driver Station.
 
-The app turns itself off when its window loses focus, when the controller
-disconnects or when the connection ends. The robot also sets the gamepad to zero
-when it hears nothing from the browser for about 0.3 seconds. What neither can see:
+The controller turns off when the app's window loses focus, when the controller
+disconnects, when the connection ends, and on a bad link: when the robot takes more
+than half a second to answer. The robot ignores values that arrive over 0.2 seconds
+later than usual, and sets the gamepad to zero when none arrived in time for about
+0.3 seconds. After any of these, press **Use controller** again. What neither can see:
 
 * A toggle your robot code remembers, such as an intake that one press turns on,
   keeps running until you press Stop.

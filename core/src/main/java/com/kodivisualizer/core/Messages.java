@@ -49,6 +49,8 @@ final class Messages {
         /** gamepad and gamepadRelease: 1 or 2. */
         int gamepadId;
         GamepadState gamepad;
+        /** When the app sent it, in milliseconds of the app's own clock. */
+        double gamepadSentAt;
 
         private Client(String type) {
             this.type = type;
@@ -108,6 +110,7 @@ final class Messages {
             }
         } else if (message.type.equals("gamepad")) {
             message.gamepadId = gamepadId(raw);
+            message.gamepadSentAt = finite(raw, "t");
             long buttons = integer(raw, "buttons");
             if (buttons < 0 || buttons > GamepadState.ALL_BUTTONS) {
                 throw new Invalid("buttons is out of range");

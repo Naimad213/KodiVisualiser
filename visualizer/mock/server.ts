@@ -7,20 +7,16 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import {
   DEFAULT_PORT,
   PROTOCOL_VERSION,
-  type GamepadId,
-  type GamepadMessage,
-  type GamepadSlotState,
   type ServerMessage,
   type WireValue,
 } from "../src/protocol/messages";
 import { parseClientMessage } from "../src/protocol/validate";
 import { MockRobot } from "./robot";
+import { GamepadSlots } from "./slots";
 
 const TELEMETRY_MS = 50;
 const CONFIG_MS = 250;
 const WATCHDOG_MS = 50;
-/** An app silent for this long loses its gamepad, as on the robot. */
-const GAMEPAD_SILENCE_MS = 300;
 const MAX_FRAME_BYTES = 64 * 1024;
 
 export interface MockServer {
@@ -96,48 +92,13 @@ export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
     active: robot.active(),
   });
 
-  /** The same rules as GamepadSlots.java, without a Driver Station. */
-  const slots = ([1, 2] as const).map((id) => ({
-    id,
-    owner: null as WebSocket | null,
-    lastFrame: 0,
-    told: new Map<WebSocket, GamepadSlotState>(),
-  }));
-  type Slot = (typeof slots)[number];
-  const slotOf = (id: GamepadId) => slots[id - 1];
-  const tell = (slot: Slot, socket: WebSocket, state: GamepadSlotState) => {
-    if ((slot.told.get(socket) ?? "released") === state) return;
-    slot.told.set(socket, state);
-    send(socket, { type: "gamepadStatus", id: slot.id, state });
-  };
-  const free = (slot: Slot) => {
-    slot.owner = null;
-    robot.resetGamepad(slot.id);
-  };
-  const gamepadFrame = (socket: WebSocket, { type: _, id, ...values }: GamepadMessage) => {
-    const slot = slotOf(id);
-    if (slot.owner && slot.owner !== socket) return tell(slot, socket, "taken");
-    slot.owner = socket;
-    slot.lastFrame = performance.now();
-    tell(slot, socket, robot.applyGamepad(id, values) ? "yours" : "noOpMode");
-  };
-  const releaseGamepad = (socket: WebSocket, slot: Slot) => {
-    if (slot.owner === socket) free(slot);
-    tell(slot, socket, "released");
-  };
-  const watchdog = setInterval(() => {
-    for (const slot of slots) {
-      if (slot.owner && performance.now() - slot.lastFrame >= GAMEPAD_SILENCE_MS) {
-        releaseGamepad(slot.owner, slot);
-      }
-    }
-  }, WATCHDOG_MS);
+  const gamepads = new GamepadSlots<WebSocket>(robot, (socket, id, state) =>
+    send(socket, { type: "gamepadStatus", id, state }),
+  );
+  const watchdog = setInterval(() => gamepads.watch(), WATCHDOG_MS);
   const forget = (socket: WebSocket) => {
     ready.delete(socket);
-    for (const slot of slots) {
-      if (slot.owner === socket) free(slot);
-      slot.told.delete(socket);
-    }
+    gamepads.remove(socket);
   };
 
   const receive = (socket: WebSocket, data: RawData, binary: boolean) => {
@@ -181,11 +142,12 @@ export function startMockServer(port = DEFAULT_PORT): Promise<MockServer> {
     }
     if (message.type === "opMode") {
       send(socket, robot.command(message));
+      gamepads.opModeMoved();
       publishConfig();
       return;
     }
-    if (message.type === "gamepad") return gamepadFrame(socket, message);
-    if (message.type === "gamepadRelease") return releaseGamepad(socket, slotOf(message.id));
+    if (message.type === "gamepad") return gamepads.frame(socket, message);
+    if (message.type === "gamepadRelease") return gamepads.release(socket, message.id);
     send(socket, robot.patch(message));
     publishConfig();
   };

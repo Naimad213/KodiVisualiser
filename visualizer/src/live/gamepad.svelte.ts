@@ -3,7 +3,9 @@
  *
  * This moves a real robot, so whatever is unclear here stops it. Only the user
  * turns it on, everything unexpected turns it off, and after each change of the
- * OpMode the controller has to be seen at rest before it moves anything.
+ * OpMode the controller has to be seen at rest before it moves anything. The robot
+ * enforces the same and ignores late frames, but it cannot see lag that was there
+ * from the start; this page can, because it times the robot's answers.
  */
 import type { GamepadId, GamepadSlotState, GamepadValues } from "../protocol/messages";
 import type { RobotConnection } from "./connection.svelte";
@@ -12,12 +14,20 @@ import { NEUTRAL, isNeutral, readStandard, sameValues, shortName, type PadLike }
 const POLL_MS = 20;
 /** A held value is repeated this often; the robot lets go after 300 ms of silence. */
 const REPEAT_MS = 100;
+/** How often the robot is asked for an answer. */
+const PROBE_MS = 200;
+/** An answer this quick is needed once before anything moves. */
+const QUICK_MS = 250;
+/** An answer that takes longer than this turns it off. */
+const TOO_SLOW_MS = 500;
 /** With nothing read, or nothing sent, for this long the robot is no longer under control. */
 const LOST_MS = 250;
 /** How often to look for controllers while the page only offers them. */
 const SCAN_MS = 100;
 
 export const CENTRE_TEXT = "Centre the sticks and release all buttons to start";
+export const SLOW_TEXT = "Waiting: the robot answers too slowly";
+const TOO_SLOW_TEXT = "Turned off: the connection is too slow to drive.";
 export const CONNECT_TEXT = "Connect a controller by USB or Bluetooth and press a button on it";
 
 /** The parts of the browser's `Gamepad` used here. */
@@ -74,6 +84,8 @@ export class BrowserGamepad {
   /** The browser does not let this page read controllers at all. */
   blocked = $state(false);
 
+  /** The robot answers, but not yet quickly enough to start. */
+  #slow = $state(false);
   #picked = $state.raw<Controller | null>(null);
   #touched = $state.raw<Controller | null>(null);
 
@@ -99,6 +111,7 @@ export class BrowserGamepad {
       return `Not in use: a gamepad at the Driver Station has gamepad ${this.id}`;
     }
     if (this.status === "noOpMode") return "Waiting: no OpMode is initialized or running";
+    if (this.state === "centring" && this.#slow) return SLOW_TEXT;
     return this.state === "centring" ? CENTRE_TEXT : `On: driving gamepad ${this.id}`;
   });
 
@@ -111,6 +124,11 @@ export class BrowserGamepad {
   /** The last frame that went out, and when. */
   #sent: GamepadValues | null = null;
   #sentAt = 0;
+  /** When each question to the robot that has no answer yet was asked, oldest first. */
+  #asked: number[] = [];
+  #askedAt = -Infinity;
+  /** An answer was quick since this was turned on. */
+  #quick = false;
 
   constructor(link: RobotConnection, page?: GamepadPage) {
     this.#link = link;
@@ -119,6 +137,7 @@ export class BrowserGamepad {
       status: (id, state) => this.#robotSaid(id, state),
       opModeMoved: () => this.#centre(),
       linkEnded: () => this.#off("The connection to the robot ended."),
+      answered: (t) => this.#answered(t),
     };
   }
 
@@ -150,6 +169,8 @@ export class BrowserGamepad {
     this.reason = null;
     this.#sent = null;
     this.#lastPoll = this.#sentAt = page.now();
+    this.#askedAt = -Infinity;
+    this.#quick = this.#slow = false;
     this.state = "centring";
     this.#listen(page.window, "blur", () => this.#off("Turned off: the window lost the focus."));
     this.#listen(page.window, "pagehide", () => this.#off("Turned off: the page was left."));
@@ -221,24 +242,43 @@ export class BrowserGamepad {
       if (!page.document.hasFocus()) return this.#off("Turned off: the window lost the focus.");
       const pad = this.#connected(page).find((p) => this.#bound && same(p, this.#bound));
       if (!pad || pad.mapping !== "standard") return this.#unplugged();
+      if (this.#asked.length > 0 && now - this.#asked[0] > TOO_SLOW_MS) return this.#off(TOO_SLOW_TEXT);
+      if (now - this.#askedAt >= PROBE_MS) {
+        this.#askedAt = now;
+        this.#asked.push(now);
+        this.#link.probe(now);
+      }
       const values = readStandard(pad);
-      if (this.state === "centring" && this.status === "yours" && isNeutral(values)) this.state = "on";
+      if (this.state === "centring" && this.status === "yours" && this.#quick && isNeutral(values)) {
+        this.state = "on";
+      }
       this.#send(this.state === "on" ? values : NEUTRAL, now);
     } catch {
       this.#off("Turned off: the controller could not be read.");
     }
   }
 
+  #answered(t: number): void {
+    const index = this.#asked.indexOf(t);
+    // From before it was last turned off.
+    if (index < 0) return;
+    this.#asked.splice(index, 1);
+    const took = this.#page().now() - t;
+    if (took > TOO_SLOW_MS) return this.#off(TOO_SLOW_TEXT);
+    if (took < QUICK_MS) this.#quick = true;
+    this.#slow = !this.#quick;
+  }
+
   /** Send what changed, or repeat it before the robot thinks this page is gone. */
-  #send(values: GamepadValues, now: number): void {
+  #send(values: GamepadValues, now: number, always = false): void {
     const waited = now - this.#sentAt;
     // Counts the wait for the next poll, which would be too late.
-    if (this.#sent && sameValues(values, this.#sent) && waited + POLL_MS < REPEAT_MS) return;
+    if (!always && this.#sent && sameValues(values, this.#sent) && waited + POLL_MS < REPEAT_MS) return;
     if (this.#link.sendGamepad(this.id, values)) {
       this.#sent = values;
       this.#sentAt = now;
     } else if (waited > LOST_MS) {
-      this.#off("Turned off: the connection is too slow to drive.");
+      this.#off(TOO_SLOW_TEXT);
     }
   }
 
@@ -246,7 +286,8 @@ export class BrowserGamepad {
   #centre(): void {
     if (this.state === "off") return;
     this.state = "centring";
-    this.#send(NEUTRAL, this.#page().now());
+    // Always, because the robot takes nothing until it has seen a zero after the change.
+    this.#send(NEUTRAL, this.#page().now(), true);
   }
 
   #robotSaid(id: GamepadId, state: GamepadSlotState): void {
@@ -254,7 +295,7 @@ export class BrowserGamepad {
     if (state === "released") {
       // The robot answers a new claim before it can end it, so this one is about the last time.
       if (this.status === null) return;
-      return this.#off("Turned off: the robot heard nothing from this page for a moment.");
+      return this.#off("Turned off: nothing from this page reached the robot in time for a moment.");
     }
     if (state === "taken") return this.#off(`Another app is driving gamepad ${id}.`);
     this.status = state;
@@ -277,6 +318,7 @@ export class BrowserGamepad {
     this.reason = reason;
     this.status = null;
     this.#bound = null;
+    this.#asked = [];
     for (const cleanup of this.#cleanups.splice(0)) cleanup();
     this.#link.sendGamepad(this.id, NEUTRAL);
     this.#link.releaseGamepad(this.id);

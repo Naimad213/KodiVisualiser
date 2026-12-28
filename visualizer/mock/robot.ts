@@ -222,8 +222,8 @@ export class MockRobot {
     } else {
       this.#active = { name: null, status: "STOPPED" };
     }
-    // Starting is the same run; anything else must not see the old values.
-    if (message.action !== "start") this.#gamepads = { 1: AT_REST, 2: AT_REST };
+    // No OpMode or part of one sees the values from before it.
+    this.#gamepads = { 1: AT_REST, 2: AT_REST };
     this.#opModesChanged = true;
     return { ...head, ok: true };
   }

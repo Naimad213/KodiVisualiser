@@ -45,10 +45,10 @@ describe("fixtures", () => {
 
   it("clamps sticks and triggers", () => {
     const text =
-      '{"type":"gamepad","id":2,"lx":-7,"ly":1.01,"rx":1e300,"ry":-1,"lt":-0.5,"rt":2,"buttons":32767}';
+      '{"type":"gamepad","id":2,"t":-3.5,"lx":-7,"ly":1.01,"rx":1e300,"ry":-1,"lt":-0.5,"rt":2,"buttons":32767}';
     expect(parseClientMessage(text)).toEqual({
       ok: true,
-      message: { type: "gamepad", id: 2, lx: -1, ly: 1, rx: 1, ry: -1, lt: 0, rt: 1, buttons: 32767 },
+      message: { type: "gamepad", id: 2, t: -3.5, lx: -1, ly: 1, rx: 1, ry: -1, lt: 0, rt: 1, buttons: 32767 },
     });
   });
 

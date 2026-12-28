@@ -53,6 +53,8 @@ export interface GamepadListener {
   opModeMoved(): void;
   /** The robot is gone, or about to be let go, or another one answers. */
   linkEnded(): void;
+  /** The robot answered `probe(t)`. */
+  answered(t: number): void;
 }
 
 const RETRY_MS = [500, 1000, 2000, 4000, 5000];
@@ -127,6 +129,8 @@ export class RobotConnection {
   #pinger: ReturnType<typeof setInterval> | null = null;
   /** Since when something sent has had no answer, or null. */
   #unanswered: number | null = null;
+  /** The pings the gamepad asked for that have no answer yet. */
+  #probes = new Set<number>();
   #requestId = 0;
   #opModeRequest: number | null = null;
   #opModeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -233,13 +237,24 @@ export class RobotConnection {
     if (this.state !== "live" || !this.hasGamepad) return false;
     const waiting = this.#socket?.bufferedAmount ?? 0;
     if (waiting > GAMEPAD_WAITING_LIMIT && !isNeutral(values)) return false;
-    this.#send({ type: "gamepad", id, ...values });
+    this.#send({ type: "gamepad", id, t: this.#now(), ...values });
     // Sending may have found the connection lost.
     return this.#socket !== null;
   }
 
   releaseGamepad(id: GamepadId): void {
     if (this.state === "live" && this.hasGamepad) this.#send({ type: "gamepadRelease", id });
+  }
+
+  /**
+   * Ask the robot for an answer, for the gamepad's own view of the link. It handles
+   * what this page sends in order, so the answer waits behind every frame before it.
+   * Neither the shown latency nor the check for a dead link takes part in this.
+   */
+  probe(t: number): void {
+    if (this.state !== "live") return;
+    this.#probes.add(t);
+    this.#send({ type: "ping", t });
   }
 
   #opModeDone(requestId: number): void {
@@ -350,6 +365,10 @@ export class RobotConnection {
         this.#send({ type: "ping", t: this.#now() });
         break;
       case "pong":
+        if (this.#probes.delete(message.t)) {
+          this.gamepadListener?.answered(message.t);
+          break;
+        }
         this.latencyMs = Math.max(0, Math.round(this.#now() - message.t));
         break;
       case "configSchema":
@@ -543,6 +562,7 @@ export class RobotConnection {
   #dropSocket(): void {
     const socket = this.#socket;
     this.#socket = null;
+    this.#probes.clear();
     if (!socket) return;
     socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
     socket.close();

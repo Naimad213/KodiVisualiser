@@ -296,7 +296,7 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
             if (!fromApp(pad)) {
                 // The Driver Station wrote at the same moment, so the pad may hold some
                 // of each. Zero it; the Driver Station's next packet fills it again.
-                pad.reset();
+                clear(pad);
                 return GamepadResult.DRIVER_STATION;
             }
             return GamepadResult.APPLIED;
@@ -325,9 +325,18 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
         // Also for an iterative OpMode: the SDK hands the same object to the next OpMode.
         Gamepad pad = pad(opMode, id);
         if (fromApp(pad)) {
-            pad.reset();
+            clear(pad);
         }
         written[id - 1] = null;
+    }
+
+    /**
+     * Zero a pad and forget its presses. reset() alone keeps what aWasPressed() and the
+     * like still have to report, so an old press could start something afterwards.
+     */
+    private static void clear(Gamepad pad) {
+        pad.reset();
+        pad.resetEdgeDetection();
     }
 
     private static Gamepad pad(OpMode opMode, int id) {

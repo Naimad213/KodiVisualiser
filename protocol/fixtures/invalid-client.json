@@ -73,55 +73,71 @@
   },
   {
     "name": "gamepad without a stick",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad with a stick as text",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":\"0\",\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":\"0\",\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad with a null stick",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":null,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":null,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad with an endless stick",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":1e999,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":1e999,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad without a trigger",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad without buttons",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0}"
   },
   {
     "name": "gamepad with negative buttons",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":-1}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":-1}"
   },
   {
     "name": "gamepad with a sixteenth button",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":32768}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":32768}"
   },
   {
     "name": "gamepad with fractional buttons",
-    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":1.5}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":1.5}"
+  },
+  {
+    "name": "gamepad without time",
+    "frame": "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+  },
+  {
+    "name": "gamepad with time as text",
+    "frame": "{\"type\":\"gamepad\",\"id\":1,\"t\":\"1\",\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+  },
+  {
+    "name": "gamepad with null time",
+    "frame": "{\"type\":\"gamepad\",\"id\":1,\"t\":null,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+  },
+  {
+    "name": "gamepad with endless time",
+    "frame": "{\"type\":\"gamepad\",\"id\":1,\"t\":1e999,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad without id",
-    "frame": "{\"type\":\"gamepad\",\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad 0",
-    "frame": "{\"type\":\"gamepad\",\"id\":0,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":0,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad 3",
-    "frame": "{\"type\":\"gamepad\",\"id\":3,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":3,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepad with id as text",
-    "frame": "{\"type\":\"gamepad\",\"id\":\"1\",\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
+    "frame": "{\"type\":\"gamepad\",\"t\":1,\"id\":\"1\",\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}"
   },
   {
     "name": "gamepadRelease without id",
