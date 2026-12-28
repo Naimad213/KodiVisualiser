@@ -20,9 +20,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -194,11 +198,132 @@ public class ServerTest {
             @Override
             public void stop() {
             }
+
+            @Override
+            public GamepadResult applyGamepad(int id, GamepadState state) {
+                return GamepadResult.NO_OP_MODE;
+            }
+
+            @Override
+            public void resetGamepad(int id) {
+            }
         });
         try (Client client = hello(null)) {
             assertTrue(client.readType("opModes").contains("\"opModes\":[]"));
             entries.set(Arrays.asList(new OpModeControl.Entry("Drive", "Match", "TELEOP")));
             assertTrue(client.readType("opModes").contains("Drive"));
+        }
+    }
+
+    /** Holds what was written; list() waits when told to, and the hub calls it under its lock. */
+    private static final class Driven implements OpModeControl {
+        final AtomicReference<GamepadState> pad = new AtomicReference<>();
+        final AtomicInteger resets = new AtomicInteger();
+        final CountDownLatch busy = new CountDownLatch(1);
+        final CountDownLatch go = new CountDownLatch(1);
+        volatile boolean block;
+        volatile boolean throwOnce;
+
+        @Override
+        public List<Entry> list() {
+            if (block) {
+                busy.countDown();
+                try {
+                    go.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return Collections.emptyList();
+        }
+
+        @Override
+        public State state() {
+            return new State("Drive", Status.RUNNING);
+        }
+
+        @Override
+        public void init(String name) {
+        }
+
+        @Override
+        public void start() {
+        }
+
+        @Override
+        public void stop() {
+        }
+
+        @Override
+        public GamepadResult applyGamepad(int id, GamepadState state) {
+            pad.set(state);
+            return GamepadResult.APPLIED;
+        }
+
+        @Override
+        public void resetGamepad(int id) {
+            if (throwOnce) {
+                throwOnce = false;
+                throw new IllegalStateException("not now");
+            }
+            pad.set(null);
+            resets.incrementAndGet();
+        }
+
+        void awaitStopped() throws InterruptedException {
+            while (pad.get() != null) {
+                Thread.sleep(5);
+            }
+        }
+    }
+
+    private static final String FRAME = "{\"type\":\"gamepad\",\"id\":1,\"lx\":0,\"ly\":-1,"
+            + "\"rx\":0,\"ry\":0,\"lt\":0,\"rt\":0,\"buttons\":0}";
+
+    /** The ticker is stuck behind the hub's lock, and the first reset fails; the robot stops all the same. */
+    @Test(timeout = 20_000)
+    public void theGamepadWatchdogRunsWhileTheTickerIsStuck() throws Exception {
+        Driven robot = new Driven();
+        opModes.setControl(robot);
+        try (Client client = hello(null)) {
+            robot.block = true;
+            robot.busy.await();
+            robot.throwOnce = true;
+            client.send(FRAME);
+            assertTrue(client.readType("gamepadStatus").contains("yours"));
+            long before = System.nanoTime();
+            assertTrue(client.readType("gamepadStatus").contains("released"));
+            robot.awaitStopped();
+            long waited = (System.nanoTime() - before) / 1_000_000;
+            assertTrue("stopped after " + waited + " ms", waited < 1000);
+            assertEquals(1, robot.resets.get());
+        } finally {
+            robot.go.countDown();
+        }
+    }
+
+    @Test(timeout = 20_000)
+    public void aCutConnectionStopsTheGamepad() throws Exception {
+        Driven robot = new Driven();
+        opModes.setControl(robot);
+        Client client = hello(null);
+        client.send(FRAME);
+        client.readType("gamepadStatus");
+        client.close();
+        robot.awaitStopped();
+    }
+
+    @Test(timeout = 20_000)
+    public void stoppingTheServerStopsTheGamepad() throws Exception {
+        Driven robot = new Driven();
+        opModes.setControl(robot);
+        try (Client client = hello(null)) {
+            client.send(FRAME);
+            client.readType("gamepadStatus");
+            assertNotNull(robot.pad.get());
+            server.close();
+            // At once, not by the watchdog.
+            assertNull(robot.pad.get());
         }
     }
 

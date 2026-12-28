@@ -29,6 +29,7 @@ final class OpModeLink {
     void changed() {
         Hub current = hub;
         if (current != null) {
+            current.opModeMoved();
             current.publishOpModes();
         }
     }

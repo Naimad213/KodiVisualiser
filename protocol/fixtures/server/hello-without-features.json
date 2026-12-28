@@ -1,0 +1,6 @@
+{
+  "type": "hello",
+  "protocol": 1,
+  "server": "kodivisualizer",
+  "version": "0.1.0"
+}

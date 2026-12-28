@@ -5,9 +5,9 @@ import com.kodivisualizer.KodiVisualizer;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
  * Protocol behavior, independent of sockets: who has said hello, what they are
@@ -34,7 +34,9 @@ final class Hub {
     private final Object lock = new Object();
     /** Orders OpMode commands. Separate from `lock`, so SDK callbacks can still publish while one runs. */
     private final Object commands = new Object();
-    private final Set<Client> ready = new LinkedHashSet<>();
+    /** Copied on write, so that a client can be removed without waiting for `lock`. */
+    private final Set<Client> ready = new CopyOnWriteArraySet<>();
+    private final GamepadSlots gamepads;
     private long revision;
     private String signature;
     private ConfigTree.Snapshot snapshot;
@@ -48,10 +50,20 @@ final class Hub {
     }
 
     Hub(ConfigTree tree, TelemetryHub telemetry, OpModeLink opModes, Log log) {
+        this(tree, telemetry, opModes, log, new GamepadSlots.Clock() {
+            @Override
+            public long nanos() {
+                return System.nanoTime();
+            }
+        });
+    }
+
+    Hub(ConfigTree tree, TelemetryHub telemetry, OpModeLink opModes, Log log, GamepadSlots.Clock clock) {
         this.tree = tree;
         this.telemetry = telemetry;
         this.opModes = opModes;
         this.log = log;
+        gamepads = new GamepadSlots(ready, opModes, log, clock);
         opModes.attach(this);
     }
 
@@ -65,15 +77,20 @@ final class Hub {
             return;
         }
         if (message.type.equals("opMode")) {
-            boolean known;
-            synchronized (lock) {
-                known = ready.contains(client);
-            }
             // The SDK may wait inside these calls and call back into the hub, so
             // no lock is held across them.
-            if (known) {
+            if (ready.contains(client)) {
                 opModeCommand(client, message);
             }
+            return;
+        }
+        // These take no `lock`: a config walk may hold it while the robot must stop.
+        if (message.type.equals("gamepad")) {
+            gamepads.frame(client, message.gamepadId, message.gamepad);
+            return;
+        }
+        if (message.type.equals("gamepadRelease")) {
+            gamepads.release(client, message.gamepadId);
             return;
         }
         synchronized (lock) {
@@ -90,9 +107,24 @@ final class Hub {
     }
 
     void remove(Client client) {
-        synchronized (lock) {
-            ready.remove(client);
-        }
+        // First, so that a frame still being read finds the client gone.
+        ready.remove(client);
+        gamepads.remove(client);
+    }
+
+    /** Zero the gamepads whose app has gone silent. */
+    void watchGamepads() {
+        gamepads.watch();
+    }
+
+    /** The OpMode may have changed. Its gamepads are zeroed before this returns. */
+    void opModeMoved() {
+        gamepads.opModeMoved();
+    }
+
+    /** The server stops: zero the gamepads and take no more frames. */
+    void close() {
+        gamepads.close();
     }
 
     private void hello(Client client, int protocol) {
@@ -157,6 +189,7 @@ final class Hub {
         synchronized (commands) {
             runOpModeCommand(client, message, control);
         }
+        opModeMoved();
         publishOpModes();
     }
 

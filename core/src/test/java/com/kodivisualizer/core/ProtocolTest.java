@@ -56,6 +56,20 @@ public class ProtocolTest {
                 assertEquals(expected.get("action").getAsString(), message.action);
                 assertEquals(expected.has("name") ? expected.get("name").getAsString() : null, message.name);
             }
+            if (message.type.equals("gamepad")) {
+                assertEquals(expected.get("id").getAsInt(), message.gamepadId);
+                GamepadState pad = message.gamepad;
+                assertEquals(expected.get("lx").getAsFloat(), pad.leftStickX, 0);
+                assertEquals(expected.get("ly").getAsFloat(), pad.leftStickY, 0);
+                assertEquals(expected.get("rx").getAsFloat(), pad.rightStickX, 0);
+                assertEquals(expected.get("ry").getAsFloat(), pad.rightStickY, 0);
+                assertEquals(expected.get("lt").getAsFloat(), pad.leftTrigger, 0);
+                assertEquals(expected.get("rt").getAsFloat(), pad.rightTrigger, 0);
+                assertEquals(expected.get("buttons").getAsInt(), pad.buttons);
+            }
+            if (message.type.equals("gamepadRelease")) {
+                assertEquals(expected.get("id").getAsInt(), message.gamepadId);
+            }
             if (message.type.equals("patchConfig")) {
                 assertEquals(expected.get("requestId").getAsLong(), message.requestId);
                 assertEquals(expected.get("revision").getAsLong(), message.revision);
@@ -96,6 +110,36 @@ public class ProtocolTest {
     }
 
     @Test
+    public void clampsSticksAndTriggers() throws Exception {
+        GamepadState pad = Messages.parse("{\"type\":\"gamepad\",\"id\":2,\"lx\":-7,\"ly\":1.01,"
+                + "\"rx\":1e300,\"ry\":-1,\"lt\":-0.5,\"rt\":2,\"buttons\":32767}").gamepad;
+        assertEquals(-1, pad.leftStickX, 0);
+        assertEquals(1, pad.leftStickY, 0);
+        assertEquals(1, pad.rightStickX, 0);
+        assertEquals(-1, pad.rightStickY, 0);
+        assertEquals(0, pad.leftTrigger, 0);
+        assertEquals(1, pad.rightTrigger, 0);
+        assertEquals(32767, pad.buttons);
+    }
+
+    /** The bits are the protocol; the app writes them from the same list. */
+    @Test
+    public void numbersTheButtonsInTheProtocolsOrder() {
+        int[] order = {GamepadState.A, GamepadState.B, GamepadState.X, GamepadState.Y,
+                GamepadState.LEFT_BUMPER, GamepadState.RIGHT_BUMPER, GamepadState.BACK, GamepadState.START,
+                GamepadState.LEFT_STICK_BUTTON, GamepadState.RIGHT_STICK_BUTTON,
+                GamepadState.DPAD_UP, GamepadState.DPAD_DOWN, GamepadState.DPAD_LEFT, GamepadState.DPAD_RIGHT,
+                GamepadState.GUIDE};
+        for (int bit = 0; bit < order.length; bit++) {
+            assertEquals(1 << bit, order[bit]);
+        }
+        assertEquals(15, order.length);
+        GamepadState pad = new GamepadState(0, 0, 0, 0, 0, 0, GamepadState.B | GamepadState.GUIDE);
+        assertTrue(pad.pressed(GamepadState.GUIDE));
+        assertTrue(!pad.pressed(GamepadState.A));
+    }
+
+    @Test
     public void refusesDeepNestingInsteadOfRunningOutOfStack() {
         StringBuilder deep = new StringBuilder("{\"type\":\"ping\",\"t\":1,\"x\":");
         for (int i = 0; i < 32_000; i++) {
@@ -133,6 +177,16 @@ public class ProtocolTest {
         assertSame("server/config-values.json", Messages.configValues(3, changed));
 
         assertSame("server/hello.json", Messages.hello("kodivisualizer", "0.1.0"));
+        assertSame("server/gamepad-status-yours.json",
+                Messages.gamepadStatus(1, GamepadSlots.Status.YOURS));
+        assertSame("server/gamepad-status-taken.json",
+                Messages.gamepadStatus(2, GamepadSlots.Status.TAKEN));
+        assertSame("server/gamepad-status-driver-station.json",
+                Messages.gamepadStatus(1, GamepadSlots.Status.DRIVER_STATION));
+        assertSame("server/gamepad-status-no-opmode.json",
+                Messages.gamepadStatus(2, GamepadSlots.Status.NO_OP_MODE));
+        assertSame("server/gamepad-status-released.json",
+                Messages.gamepadStatus(1, GamepadSlots.Status.RELEASED));
         assertSame("server/pong.json", Messages.pong(new JsonPrimitive(1234.5)));
         assertSame("server/patch-ok.json",
                 Messages.patchOk(7, "com.example.Drive/PID/kP", new JsonPrimitive(0.125)));

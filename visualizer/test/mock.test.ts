@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { startMockServer, type MockServer } from "../mock/server";
-import type { ClientMessage, ServerMessage } from "../src/protocol/messages";
+import type { ClientMessage, GamepadId, GamepadValues, ServerMessage } from "../src/protocol/messages";
 import { parseServerMessage } from "../src/protocol/validate";
 
 const DRIVE = "org.firstinspires.ftc.teamcode.Drive";
@@ -28,6 +28,22 @@ async function next<T extends ServerMessage["type"]>(
 
 const send = (message: ClientMessage | string) =>
   socket.send(typeof message === "string" ? message : JSON.stringify(message));
+
+const connect = async () => {
+  const messages: ServerMessage[] = [];
+  const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
+  client.on("message", (data) => {
+    const parsed = parseServerMessage(data.toString());
+    if (parsed.ok) messages.push(parsed.message);
+  });
+  await new Promise((resolve) => client.once("open", resolve));
+  client.send(JSON.stringify({ type: "hello", protocol: 1 }));
+  return { client, messages };
+};
+
+const pad = (values: Partial<GamepadValues> = {}, id: GamepadId = 1): ClientMessage => ({
+  type: "gamepad", id, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0, ...values,
+});
 
 let requestId = 0;
 async function patch(id: string, value: boolean | number | string, revision = 1) {
@@ -178,6 +194,128 @@ describe("mock robot", () => {
     const a = await next("telemetry");
     const b = await next("telemetry", (m) => m.seq > a.seq + 5);
     expect(b.pose).not.toEqual(a.pose);
+  });
+
+  describe("gamepad", () => {
+    let hold: ReturnType<typeof setInterval> | undefined;
+    /** Send the same values every 20 ms, as the app does. */
+    const holding = (values: Partial<GamepadValues>) => {
+      clearInterval(hold);
+      send(pad(values));
+      hold = setInterval(() => send(pad(values)), 20);
+    };
+    afterEach(() => clearInterval(hold));
+
+    const opMode = async (message: { action: "init"; name: string } | { action: "start" | "stop" }) => {
+      send({ type: "opMode", requestId: ++requestId, ...message } as ClientMessage);
+      expect(await next("opModeResult", (m) => m.requestId === requestId)).toMatchObject({ ok: true });
+    };
+    const drive = async () => {
+      await opMode({ action: "stop" });
+      await opMode({ action: "init", name: "Drive" });
+      await opMode({ action: "start" });
+    };
+    const shown = (m: Of<"telemetry">, key = "gamepad1") => m.entries.find((e) => e.key === key)!.value;
+    const REST = "L 0.00 0.00 R 0.00 0.00 T 0.00 0.00";
+    const stopped = async () => {
+      received.length = 0;
+      const at = await next("telemetry", (m) => shown(m) === REST);
+      const later = await next("telemetry", (m) => m.seq > at.seq + 3);
+      expect(later.pose).toEqual(at.pose);
+    };
+
+    beforeEach(async () => {
+      send({ type: "hello", protocol: 1 });
+      expect((await next("hello")).features).toContain("gamepad");
+    });
+
+    it("drives the Drive TeleOp in the robot's own frame until released", async () => {
+      await drive();
+      received.length = 0;
+      const start = (await next("telemetry")).pose!;
+      holding({ ly: -1, buttons: 1 | (1 << 10) });
+      expect(await next("gamepadStatus")).toEqual({ type: "gamepadStatus", id: 1, state: "yours" });
+      const moved = await next("telemetry", (m) => Math.hypot(m.pose!.x - start.x, m.pose!.y - start.y) > 100);
+      expect(shown(moved)).toBe("L 0.00 -1.00 R 0.00 0.00 T 0.00 0.00 a dpad_up");
+      // Up is forward: along the heading.
+      const along = Math.atan2(moved.pose!.y - start.y, moved.pose!.x - start.x);
+      expect(Math.cos(along - start.heading)).toBeCloseTo(1, 6);
+
+      clearInterval(hold);
+      send({ type: "gamepadRelease", id: 1 });
+      expect(await next("gamepadStatus")).toMatchObject({ state: "released" });
+      await stopped();
+    });
+
+    it("strafes right with the left stick and turns clockwise with the right one", async () => {
+      await drive();
+      received.length = 0;
+      const start = (await next("telemetry")).pose!;
+      holding({ lx: 1 });
+      const strafed = (await next("telemetry", (m) => Math.hypot(m.pose!.x - start.x, m.pose!.y - start.y) > 100)).pose!;
+      const along = Math.atan2(strafed.y - start.y, strafed.x - start.x);
+      expect(Math.cos(along - (start.heading - Math.PI / 2))).toBeCloseTo(1, 6);
+      holding({ rx: 1 });
+      const turned = (await next("telemetry", (m) => Math.abs(m.pose!.heading - start.heading) > 0.1)).pose!;
+      expect(Math.sin(turned.heading - start.heading)).toBeLessThan(0);
+    });
+
+    it("stops by itself when the frames stop", async () => {
+      await drive();
+      send(pad({ ly: -1 }));
+      expect(await next("gamepadStatus")).toMatchObject({ state: "yours" });
+      expect(await next("gamepadStatus")).toMatchObject({ state: "released" });
+      await stopped();
+    });
+
+    it("lets one app drive a gamepad and stops when that app is cut", async () => {
+      await drive();
+      const { client, messages } = await connect();
+      await vi.waitFor(() => expect(messages.some((m) => m.type === "opModes")).toBe(true));
+      const theirs = setInterval(() => client.send(JSON.stringify(pad({ ly: -1 }))), 20);
+      try {
+        await vi.waitFor(() =>
+          expect(messages).toContainEqual({ type: "gamepadStatus", id: 1, state: "yours" }),
+        );
+        send(pad({ ly: 1 }));
+        expect(await next("gamepadStatus")).toMatchObject({ id: 1, state: "taken" });
+        send(pad({}, 2));
+        expect(await next("gamepadStatus")).toMatchObject({ id: 2, state: "yours" });
+        received.length = 0;
+        expect(shown(await next("telemetry"))).toContain("-1.00");
+      } finally {
+        clearInterval(theirs);
+        client.terminate();
+      }
+      await stopped();
+      send(pad());
+      expect(await next("gamepadStatus", (m) => m.id === 1)).toMatchObject({ state: "yours" });
+    });
+
+    it("reaches nothing while no OpMode runs and forgets the values when one stops", async () => {
+      await drive();
+      holding({ ly: -1 });
+      expect(await next("gamepadStatus")).toMatchObject({ state: "yours" });
+      await opMode({ action: "stop" });
+      expect(await next("gamepadStatus")).toMatchObject({ state: "noOpMode" });
+      await stopped();
+      clearInterval(hold);
+      await opMode({ action: "init", name: "Drive" });
+      await opMode({ action: "start" });
+      await stopped();
+    });
+
+    it("ignores an app that has not said hello", async () => {
+      await drive();
+      const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
+      let answers = 0;
+      client.on("message", () => answers++);
+      await new Promise((resolve) => client.once("open", resolve));
+      client.send(JSON.stringify(pad({ ly: -1 })));
+      await stopped();
+      expect(answers).toBe(0);
+      client.terminate();
+    });
   });
 
   it("answers a malformed frame and a ping", async () => {

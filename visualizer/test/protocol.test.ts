@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GAMEPAD_BUTTONS } from "../src/protocol/messages";
 import { parseClientMessage, parseServerMessage } from "../src/protocol/validate";
 import { coerceValue, editToSend, parseInput, type FieldRules } from "../src/protocol/values";
 
@@ -41,6 +42,23 @@ describe("fixtures", () => {
     "rejects from the robot: $name",
     ({ frame }) => expect(parseServerMessage(frame).ok).toBe(false),
   );
+
+  it("clamps sticks and triggers", () => {
+    const text =
+      '{"type":"gamepad","id":2,"lx":-7,"ly":1.01,"rx":1e300,"ry":-1,"lt":-0.5,"rt":2,"buttons":32767}';
+    expect(parseClientMessage(text)).toEqual({
+      ok: true,
+      message: { type: "gamepad", id: 2, lx: -1, ly: 1, rx: 1, ry: -1, lt: 0, rt: 1, buttons: 32767 },
+    });
+  });
+
+  it("numbers the buttons in the protocol's order", () => {
+    expect(GAMEPAD_BUTTONS).toEqual([
+      "a", "b", "x", "y", "left_bumper", "right_bumper", "back", "start",
+      "left_stick_button", "right_stick_button",
+      "dpad_up", "dpad_down", "dpad_left", "dpad_right", "guide",
+    ]);
+  });
 
   it("ignores fields it does not know", () => {
     expect(parseServerMessage('{"type":"pong","t":1,"extra":true}')).toEqual({

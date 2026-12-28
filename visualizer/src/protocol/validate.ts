@@ -2,21 +2,25 @@
  * Checks on incoming frames. A message that fails is dropped by the app and
  * answered with `error bad_message` by the robot. Unknown fields are ignored.
  */
-import type {
-  ClientMessage,
-  ConfigField,
-  ConfigGroup,
-  ActiveOpMode,
-  ErrorCode,
-  FieldType,
-  OpModeEntry,
-  OpModeFlavor,
-  OpModeStatus,
-  Pose,
-  RobotPath,
-  ServerMessage,
-  TelemetryEntry,
-  WireValue,
+import {
+  GAMEPAD_BUTTONS,
+  type ClientMessage,
+  type ConfigField,
+  type ConfigGroup,
+  type ActiveOpMode,
+  type ErrorCode,
+  type FieldType,
+  type GamepadId,
+  type GamepadMessage,
+  type GamepadSlotState,
+  type OpModeEntry,
+  type OpModeFlavor,
+  type OpModeStatus,
+  type Pose,
+  type RobotPath,
+  type ServerMessage,
+  type TelemetryEntry,
+  type WireValue,
 } from "./messages";
 
 export type Parsed<T> =
@@ -48,6 +52,15 @@ const ERROR_CODES: readonly ErrorCode[] = [
 
 const OPMODE_STATUSES: readonly OpModeStatus[] = ["INIT", "RUNNING", "STOPPED"];
 const OPMODE_FLAVORS: readonly OpModeFlavor[] = ["TELEOP", "AUTONOMOUS"];
+
+const GAMEPAD_STATES: readonly GamepadSlotState[] = [
+  "yours",
+  "taken",
+  "driverStation",
+  "noOpMode",
+  "released",
+];
+const ALL_BUTTONS = 2 ** GAMEPAD_BUTTONS.length - 1;
 
 /** The longest OpMode name accepted; the robot checks the same number. */
 const MAX_OPMODE_NAME = 1000;
@@ -81,6 +94,30 @@ function integer(value: unknown, what: string): number {
     throw new Invalid(`${what} must be a whole number`);
   }
   return number;
+}
+
+function gamepadId(value: unknown): GamepadId {
+  if (value !== 1 && value !== 2) throw new Invalid("id must be 1 or 2");
+  return value;
+}
+
+function gamepad(raw: Fields): GamepadMessage {
+  const id = gamepadId(raw.id);
+  const buttons = integer(raw.buttons, "buttons");
+  if (buttons < 0 || buttons > ALL_BUTTONS) throw new Invalid("buttons is out of range");
+  const clamped = (name: string, min: number) =>
+    Math.max(min, Math.min(1, finite(raw[name], name)));
+  return {
+    type: "gamepad",
+    id,
+    lx: clamped("lx", -1),
+    ly: clamped("ly", -1),
+    rx: clamped("rx", -1),
+    ry: clamped("ry", -1),
+    lt: clamped("lt", 0),
+    rt: clamped("rt", 0),
+    buttons,
+  };
 }
 
 function list<T>(
@@ -229,6 +266,10 @@ export function parseClientMessage(text: string): Parsed<ClientMessage> {
         if (name === "" || name.length > MAX_OPMODE_NAME) throw new Invalid("name must be the OpMode's name");
         return { type: "opMode", requestId, action: "init", name };
       }
+      case "gamepad":
+        return gamepad(raw);
+      case "gamepadRelease":
+        return { type: "gamepadRelease", id: gamepadId(raw.id) };
       default:
         throw new Invalid("unknown message type");
     }
@@ -239,13 +280,16 @@ export function parseClientMessage(text: string): Parsed<ClientMessage> {
 export function parseServerMessage(text: string): Parsed<ServerMessage> {
   return frame<ServerMessage>(text, (raw) => {
     switch (raw.type) {
-      case "hello":
-        return {
+      case "hello": {
+        const message: ServerMessage = {
           type: "hello",
           protocol: integer(raw.protocol, "protocol"),
           server: string(raw.server, "server"),
           version: string(raw.version, "version"),
         };
+        if (raw.features !== undefined) message.features = list(raw.features, "features", string);
+        return message;
+      }
       case "pong":
         return { type: "pong", t: finite(raw.t, "t") };
       case "configSchema":
@@ -316,6 +360,15 @@ export function parseServerMessage(text: string): Parsed<ServerMessage> {
           error: { code: errorCode(error.code), message: string(error.message, "error.message") },
         };
       }
+      case "gamepadStatus":
+        if (!GAMEPAD_STATES.includes(raw.state as GamepadSlotState)) {
+          throw new Invalid("state is not a known gamepad state");
+        }
+        return {
+          type: "gamepadStatus",
+          id: gamepadId(raw.id),
+          state: raw.state as GamepadSlotState,
+        };
       case "error":
         return {
           type: "error",

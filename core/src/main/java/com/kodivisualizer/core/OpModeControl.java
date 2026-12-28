@@ -45,6 +45,15 @@ public interface OpModeControl {
         }
     }
 
+    /** What became of a gamepad frame. */
+    enum GamepadResult {
+        APPLIED,
+        /** The Driver Station has a gamepad there, and that one wins. */
+        DRIVER_STATION,
+        /** No OpMode is there to receive it. */
+        NO_OP_MODE
+    }
+
     /** The OpModes that can be chosen; empty until the robot has registered them. */
     List<Entry> list();
 
@@ -55,4 +64,21 @@ public interface OpModeControl {
     void start() throws Failed;
 
     void stop() throws Failed;
+
+    /**
+     * Give gamepad {@code id}, 1 or 2, of the active OpMode these values.
+     *
+     * <p>The hub calls this and {@link #resetGamepad} one at a time and holds a lock
+     * meanwhile, so that no frame can land after the reset that should end it.
+     * Both, and {@link #state}, must therefore only read and write fields: never
+     * wait, and never call {@link Engine}.
+     */
+    GamepadResult applyGamepad(int id, GamepadState state);
+
+    /**
+     * Zero what {@link #applyGamepad} wrote to gamepad {@code id}, also when that
+     * OpMode is no longer the active one. A Driver Station gamepad is left alone.
+     * If this throws, it is called again shortly.
+     */
+    void resetGamepad(int id);
 }

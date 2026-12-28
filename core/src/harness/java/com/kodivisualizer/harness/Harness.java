@@ -2,12 +2,14 @@ package com.kodivisualizer.harness;
 
 import com.kodivisualizer.KodiVisualizer;
 import com.kodivisualizer.core.Engine;
+import com.kodivisualizer.core.GamepadState;
 import com.kodivisualizer.core.Log;
 import com.kodivisualizer.core.OpModeControl;
 import com.kodivisualizer.core.Store;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * The real server with a simulated robot loop, for trying the app against the
@@ -31,9 +33,12 @@ public final class Harness {
     /** The middle of the field, in millimeters. */
     private static final double CENTER = 1797;
 
-    /** Two OpModes that only change state, so the app's OpMode bar can be tried. */
+    /** Two OpModes that only change state and show their gamepads, so the app's controls can be tried. */
     private static final class PretendOpModes implements OpModeControl {
+        private static final GamepadState REST = new GamepadState(0, 0, 0, 0, 0, 0, 0);
         private volatile State state = new State("", Status.STOPPED);
+        private final AtomicReferenceArray<GamepadState> gamepads =
+                new AtomicReferenceArray<>(new GamepadState[] {REST, REST});
 
         @Override
         public List<Entry> list() {
@@ -60,6 +65,21 @@ public final class Harness {
         public void stop() {
             state = new State("", Status.STOPPED);
         }
+
+        @Override
+        public GamepadResult applyGamepad(int id, GamepadState values) {
+            gamepads.set(id - 1, values);
+            return GamepadResult.APPLIED;
+        }
+
+        @Override
+        public void resetGamepad(int id) {
+            gamepads.set(id - 1, REST);
+        }
+
+        GamepadState gamepad(int id) {
+            return gamepads.get(id - 1);
+        }
     }
 
     private Harness() {
@@ -69,17 +89,18 @@ public final class Harness {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : Engine.DEFAULT_PORT;
         Engine.INSTANCE.install(IN_MEMORY, Log.STDERR, port);
         Engine.INSTANCE.setConfigClasses(Arrays.<Class<?>>asList(DriveConfig.class));
-        Engine.INSTANCE.setOpModeControl(new PretendOpModes());
+        PretendOpModes opModes = new PretendOpModes();
+        Engine.INSTANCE.setOpModeControl(opModes);
         Engine.INSTANCE.start();
         if (Engine.INSTANCE.listeningPort() < 0) {
             System.exit(1);
         }
         System.out.println("Java server on ws://localhost:" + port);
-        run();
+        run(opModes);
     }
 
     /** Drive a circle, reading the config values the way an OpMode would. */
-    private static void run() throws InterruptedException {
+    private static void run(PretendOpModes opModes) throws InterruptedException {
         double angle = 0;
         double lastRadius = -1;
         long last = System.nanoTime();
@@ -108,6 +129,8 @@ public final class Harness {
             KodiVisualizer.put("status", DriveConfig.running ? "driving" : "stopped");
             KodiVisualizer.put("kP", DriveConfig.pid.kP);
             KodiVisualizer.put("lap", laps);
+            KodiVisualizer.put("gamepad1", opModes.gamepad(1));
+            KodiVisualizer.put("gamepad2", opModes.gamepad(2));
             KodiVisualizer.update();
             Thread.sleep(20);
         }

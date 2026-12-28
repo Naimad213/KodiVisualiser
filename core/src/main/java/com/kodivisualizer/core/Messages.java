@@ -10,6 +10,7 @@ import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.io.StringReader;
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.List;
 
 import com.google.gson.stream.JsonReader;
@@ -45,6 +46,9 @@ final class Messages {
         /** opMode: "init", "start" or "stop"; the name is set for init. */
         String action;
         String name;
+        /** gamepad and gamepadRelease: 1 or 2. */
+        int gamepadId;
+        GamepadState gamepad;
 
         private Client(String type) {
             this.type = type;
@@ -73,11 +77,8 @@ final class Messages {
             }
             message.protocol = (int) protocol;
         } else if (message.type.equals("ping")) {
-            JsonElement t = raw.get("t");
-            if (!isNumber(t) || Double.isInfinite(t.getAsDouble()) || Double.isNaN(t.getAsDouble())) {
-                throw new Invalid("t must be a number");
-            }
-            message.t = t;
+            finite(raw, "t");
+            message.t = raw.get("t");
         } else if (message.type.equals("patchConfig")) {
             message.requestId = integer(raw, "requestId");
             message.revision = integer(raw, "revision");
@@ -105,6 +106,16 @@ final class Messages {
                 }
                 message.name = name.getAsString();
             }
+        } else if (message.type.equals("gamepad")) {
+            message.gamepadId = gamepadId(raw);
+            long buttons = integer(raw, "buttons");
+            if (buttons < 0 || buttons > GamepadState.ALL_BUTTONS) {
+                throw new Invalid("buttons is out of range");
+            }
+            message.gamepad = new GamepadState(finite(raw, "lx"), finite(raw, "ly"),
+                    finite(raw, "rx"), finite(raw, "ry"), finite(raw, "lt"), finite(raw, "rt"), (int) buttons);
+        } else if (message.type.equals("gamepadRelease")) {
+            message.gamepadId = gamepadId(raw);
         } else {
             throw new Invalid("unknown message type");
         }
@@ -166,6 +177,23 @@ final class Messages {
                 && element.getAsJsonPrimitive().isNumber();
     }
 
+    private static double finite(JsonObject raw, String name) throws Invalid {
+        JsonElement element = raw.get(name);
+        double number = isNumber(element) ? element.getAsDouble() : Double.NaN;
+        if (Double.isNaN(number) || Double.isInfinite(number)) {
+            throw new Invalid(name + " must be a number");
+        }
+        return number;
+    }
+
+    private static int gamepadId(JsonObject raw) throws Invalid {
+        long id = integer(raw, "id");
+        if (id != 1 && id != 2) {
+            throw new Invalid("id must be 1 or 2");
+        }
+        return (int) id;
+    }
+
     private static long integer(JsonObject raw, String name) throws Invalid {
         JsonElement element = raw.get(name);
         if (isNumber(element)) {
@@ -197,6 +225,8 @@ final class Messages {
         object.addProperty("protocol", PROTOCOL_VERSION);
         object.addProperty("server", server);
         object.addProperty("version", version);
+        // Always there: the OpMode control may only arrive after this.
+        object.add("features", strings(Collections.singletonList("gamepad")));
         return text(object);
     }
 
@@ -302,6 +332,13 @@ final class Messages {
             error.addProperty("message", why);
             object.add("error", error);
         }
+        return text(object);
+    }
+
+    static String gamepadStatus(int id, GamepadSlots.Status status) {
+        JsonObject object = message("gamepadStatus");
+        object.addProperty("id", id);
+        object.addProperty("state", status.wireName());
         return text(object);
     }
 

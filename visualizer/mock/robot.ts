@@ -6,18 +6,22 @@
 import { fromField, toField, toPoints, type StartPose } from "../src/planner/model";
 import { DEFAULT_DRIVE, TUNED, missing, type PursuitParams } from "../src/pursuit/params";
 import { KF } from "../src/pursuit/kalman";
+import { normalizeDeg360, robotToField } from "../src/pursuit/math";
 import { STEP_SECONDS, Simulation, type Sample } from "../src/pursuit/sim";
 import { seeded } from "../src/tuning/series";
-import type {
-  ActiveOpMode,
-  ClientMessage,
-  ConfigField,
-  ConfigGroup,
-  FieldType,
-  OpModeEntry,
-  RobotPath,
-  ServerMessage,
-  WireValue,
+import {
+  GAMEPAD_BUTTONS,
+  type ActiveOpMode,
+  type ClientMessage,
+  type ConfigField,
+  type ConfigGroup,
+  type FieldType,
+  type GamepadId,
+  type GamepadValues,
+  type OpModeEntry,
+  type RobotPath,
+  type ServerMessage,
+  type WireValue,
 } from "../src/protocol/messages";
 import { coerceValue } from "../src/protocol/values";
 
@@ -59,13 +63,16 @@ interface Definition {
   max?: number;
 }
 
-/** The OpModes the pretend robot offers. Only the autonomous one drives. */
+/** The OpModes the pretend robot offers. The autonomous one drives its route, Drive follows gamepad 1. */
 const OPMODES: OpModeEntry[] = [
   { name: "Auto Pursuit", group: "Kodi", flavor: "AUTONOMOUS" },
   { name: "Drive", group: "Kodi", flavor: "TELEOP" },
   { name: "Pursuit Tuner", group: "Kodi", flavor: "TELEOP" },
 ];
 const AUTO = "Auto Pursuit";
+const TELEOP = "Drive";
+
+const AT_REST: Readonly<GamepadValues> = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
 
 type PatchResult = Extract<ServerMessage, { type: "patchResult" }>;
 type OpModeResult = Extract<ServerMessage, { type: "opModeResult" }>;
@@ -92,6 +99,7 @@ export class MockRobot {
   /** Like a robot that is already running its autonomous, so the field is alive on start. */
   #active: ActiveOpMode = { name: AUTO, status: "RUNNING" };
   #opModesChanged = false;
+  #gamepads: Record<GamepadId, GamepadValues> = { 1: AT_REST, 2: AT_REST };
   /** A noisy speed sensor and the robot's filter over it, for the tuning charts. */
   #noise = seeded(11);
   #speedFilter = new KF(0, 0, 0);
@@ -214,13 +222,42 @@ export class MockRobot {
     } else {
       this.#active = { name: null, status: "STOPPED" };
     }
+    // Starting is the same run; anything else must not see the old values.
+    if (message.action !== "start") this.#gamepads = { 1: AT_REST, 2: AT_REST };
     this.#opModesChanged = true;
     return { ...head, ok: true };
+  }
+
+  /** Give the OpMode these values. False if there is none to receive them. */
+  applyGamepad(id: GamepadId, values: GamepadValues): boolean {
+    if (this.#active.status === "STOPPED") return false;
+    this.#gamepads[id] = values;
+    return true;
+  }
+
+  resetGamepad(id: GamepadId): void {
+    this.#gamepads[id] = AT_REST;
+  }
+
+  /** The Drive TeleOp: the left stick moves the robot in its own frame, the right one turns it. */
+  #driveByGamepad(seconds: number): void {
+    const { lx, ly, rx } = this.#gamepads[1];
+    const sim = this.#sim;
+    const speed = this.#number(DRIVE, "speed");
+    // Up on a stick is negative, and turning right is clockwise.
+    const [vx, vy] = robotToField(lx * speed, -ly * speed, sim.heading);
+    sim.x += vx * seconds;
+    sim.y += vy * seconds;
+    sim.heading = normalizeDeg360(sim.heading - rx * this.#number(DRIVE, "turnSpeed") * seconds);
   }
 
   /** Advance the simulation, in the follower's own 10 ms steps. */
   step(milliseconds: number): void {
     this.#uptime += milliseconds;
+    if (this.#active.status === "RUNNING" && this.#active.name === TELEOP) {
+      this.#driveByGamepad(Math.min(milliseconds / 1000, 0.5));
+      return;
+    }
     if (this.#active.status !== "RUNNING" || this.#active.name !== AUTO) return;
     if (!this.#value(DRIVE, "running")) return;
     // A stalled computer should not turn into a burst of catching up.
@@ -279,6 +316,8 @@ export class MockRobot {
         { key: "filteredSpeed", value: filtered.toFixed(0) },
         { key: "route", value: String(this.#value(DRIVE, "route")) },
         { key: "lap", value: String(this.#laps) },
+        { key: "gamepad1", value: describe(this.#gamepads[1]) },
+        { key: "gamepad2", value: describe(this.#gamepads[2]) },
       ],
     };
   }
@@ -343,6 +382,12 @@ export class MockRobot {
       if (!this.#sim.controller.running) this.#restart();
     }
   }
+}
+
+function describe({ lx, ly, rx, ry, lt, rt, buttons }: GamepadValues): string {
+  const pair = (a: number, b: number) => `${a.toFixed(2)} ${b.toFixed(2)}`;
+  const held = GAMEPAD_BUTTONS.filter((_, bit) => buttons & (1 << bit));
+  return [`L ${pair(lx, ly)} R ${pair(rx, ry)} T ${pair(lt, rt)}`, ...held].join(" ");
 }
 
 function idOf(definition: Definition): string {

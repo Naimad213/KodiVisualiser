@@ -1,0 +1,5 @@
+{
+  "type": "gamepadStatus",
+  "id": 2,
+  "state": "noOpMode"
+}

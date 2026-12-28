@@ -23,6 +23,7 @@ import fi.iki.elonen.NanoWSD;
 final class RobotServer extends NanoWSD {
     private static final int IDLE_TIMEOUT_MS = 70_000;
     private static final int TICK_MS = 50;
+    private static final int WATCHDOG_MS = 50;
     private static final int TICKS_PER_CONFIG = 5;
     private static final int MAX_FRAME_BYTES = 64 * 1024;
     private static final int MAX_QUEUED = 256;
@@ -33,6 +34,8 @@ final class RobotServer extends NanoWSD {
     private final Runner runner;
     private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
     private ScheduledExecutorService ticker;
+    /** Stops a gamepad whose app went silent. Its own thread, because the ticker can wait for a config walk. */
+    private ScheduledExecutorService watchdog;
     private int ticks;
 
     RobotServer(int port, Hub hub, Log log) {
@@ -45,6 +48,18 @@ final class RobotServer extends NanoWSD {
 
     void open() throws IOException {
         start(IDLE_TIMEOUT_MS, true);
+        watchdog = Executors.newSingleThreadScheduledExecutor(daemon("kodi-gamepad"));
+        watchdog.scheduleWithFixedDelay(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    hub.watchGamepads();
+                } catch (Throwable e) {
+                    // It would cancel the schedule.
+                    log.warn("gamepad watchdog: " + e);
+                }
+            }
+        }, WATCHDOG_MS, WATCHDOG_MS, TimeUnit.MILLISECONDS);
         ticker = Executors.newSingleThreadScheduledExecutor(daemon("kodi-ticker"));
         ticker.scheduleWithFixedDelay(new Runnable() {
             @Override
@@ -55,6 +70,11 @@ final class RobotServer extends NanoWSD {
     }
 
     void close() {
+        // Before anything that takes time.
+        hub.close();
+        if (watchdog != null) {
+            watchdog.shutdownNow();
+        }
         if (ticker != null) {
             ticker.shutdownNow();
         }

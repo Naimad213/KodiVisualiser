@@ -94,6 +94,15 @@ public class OpModeHubTest {
             calls.add("stop");
             status = Status.STOPPED;
         }
+
+        @Override
+        public GamepadResult applyGamepad(int id, GamepadState state) {
+            return GamepadResult.NO_OP_MODE;
+        }
+
+        @Override
+        public void resetGamepad(int id) {
+        }
     }
 
     private final Robot robot = new Robot();

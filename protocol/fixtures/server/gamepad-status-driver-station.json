@@ -1,0 +1,5 @@
+{
+  "type": "gamepadStatus",
+  "id": 1,
+  "state": "driverStation"
+}

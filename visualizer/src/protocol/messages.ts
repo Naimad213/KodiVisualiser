@@ -41,6 +41,32 @@ export interface OpModeEntry { name: string; group: string; flavor: OpModeFlavor
 /** The OpMode that is initialised or running; `name` is null when none is. */
 export interface ActiveOpMode { name: string | null; status: OpModeStatus }
 
+/** Bit n of `buttons` is the nth of these, by their FTC names. */
+export const GAMEPAD_BUTTONS = [
+  'a', 'b', 'x', 'y', 'left_bumper', 'right_bumper', 'back', 'start',
+  'left_stick_button', 'right_stick_button',
+  'dpad_up', 'dpad_down', 'dpad_left', 'dpad_right', 'guide',
+] as const;
+
+/** gamepad1 or gamepad2 of the OpMode. */
+export type GamepadId = 1 | 2;
+
+/** Sticks from -1 to 1 with up negative, as in the browser and the FTC SDK; triggers from 0 to 1. */
+export interface GamepadValues {
+  lx: number; ly: number; rx: number; ry: number;
+  lt: number; rt: number;
+  buttons: number;
+}
+
+/**
+ * `driverStation`: a gamepad at the Driver Station has that place and wins.
+ * `noOpMode`: held for this app, but nothing receives it.
+ */
+export type GamepadSlotState = 'yours' | 'taken' | 'driverStation' | 'noOpMode' | 'released';
+
+/** Send `gamepad` often: after 300 ms without one the robot zeroes the gamepad and releases it. */
+export type GamepadMessage = { type: 'gamepad'; id: GamepadId } & GamepadValues;
+
 export interface ProtocolError { code: ErrorCode; message: string }
 
 export type ClientMessage =
@@ -48,10 +74,12 @@ export type ClientMessage =
   | { type: 'ping'; t: number }
   | { type: 'patchConfig'; requestId: number; revision: number; id: string; value: Exclude<WireValue, null> }
   | { type: 'opMode'; requestId: number; action: 'init'; name: string }
-  | { type: 'opMode'; requestId: number; action: 'start' | 'stop' };
+  | { type: 'opMode'; requestId: number; action: 'start' | 'stop' }
+  | GamepadMessage   // the first one claims the gamepad if it is free
+  | { type: 'gamepadRelease'; id: GamepadId };
 
 export type ServerMessage =
-  | { type: 'hello'; protocol: number; server: string; version: string }
+  | { type: 'hello'; protocol: number; server: string; version: string; features?: string[] }   // "gamepad": takes `gamepad` messages
   | { type: 'pong'; t: number }
   | { type: 'configSchema'; revision: number; groups: ConfigGroup[] }
   | { type: 'configValues'; revision: number; values: { id: string; value: WireValue }[] }
@@ -62,4 +90,5 @@ export type ServerMessage =
   | { type: 'opModes'; opModes: OpModeEntry[]; active: ActiveOpMode }   // the whole list and state, again after each change
   | { type: 'opModeResult'; requestId: number; ok: true }
   | { type: 'opModeResult'; requestId: number; ok: false; error: ProtocolError }
+  | { type: 'gamepadStatus'; id: GamepadId; state: GamepadSlotState }   // only to an app that sent `gamepad`, when it changes
   | { type: 'error'; code: ErrorCode; message: string };

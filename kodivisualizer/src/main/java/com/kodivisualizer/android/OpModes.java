@@ -1,17 +1,22 @@
 package com.kodivisualizer.android;
 
 import com.kodivisualizer.core.Engine;
+import com.kodivisualizer.core.GamepadState;
 import com.kodivisualizer.core.OpModeControl;
 import com.qualcomm.ftccommon.FtcEventLoop;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
+import org.firstinspires.ftc.robotcore.internal.ui.GamepadUser;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,6 +51,8 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
     private boolean refreshing;
     /** Failures already logged. Only the refresh thread uses it. */
     private final Set<String> logged = new HashSet<>();
+    /** The OpMode whose gamepad 1 or 2 holds values from the app. The hub calls the gamepad methods one at a time. */
+    private final OpMode[] written = new OpMode[2];
 
     /** Use this event loop's OpMode manager from now on. */
     void attach(FtcEventLoop eventLoop) {
@@ -226,6 +233,150 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
         ready().stopActiveOpMode();
     }
 
+    /**
+     * Before each call of an iterative OpMode's own code the SDK copies these over
+     * gamepad1 and gamepad2, so the values must be put here. The fields are private.
+     */
+    private static final class LatestData {
+        private static final Field[] FIELDS = {find("latestGamepad1Data"), find("latestGamepad2Data")};
+
+        private static Field find(String name) {
+            try {
+                Field field = OpMode.class.getDeclaredField(name);
+                if (field.getType() == Gamepad.class) {
+                    field.setAccessible(true);
+                    return field;
+                }
+            } catch (NoSuchFieldException | RuntimeException e) {
+                // Reported below.
+            }
+            RobotLog.ww(TAG, "this SDK has no usable %s: the app's gamepad only works in a LinearOpMode", name);
+            return null;
+        }
+
+        static boolean usable(int id) {
+            return FIELDS[id - 1] != null;
+        }
+
+        static Gamepad get(OpMode opMode, int id) {
+            try {
+                return (Gamepad) FIELDS[id - 1].get(opMode);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        static void set(OpMode opMode, int id, Gamepad pad) {
+            try {
+                FIELDS[id - 1].set(opMode, pad);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    @Override
+    public GamepadResult applyGamepad(int id, GamepadState values) {
+        OpModeManagerImpl current = manager;
+        if (current == null || idle(current.getActiveOpModeName())) {
+            return GamepadResult.NO_OP_MODE;
+        }
+        OpMode opMode = current.getActiveOpMode();
+        // Read again for every frame: the SDK may put another object there.
+        Gamepad pad = opMode == null ? null : pad(opMode, id);
+        if (pad == null) {
+            return GamepadResult.NO_OP_MODE;
+        }
+        if (opMode instanceof LinearOpMode) {
+            if (fromDriverStation(pad)) {
+                return GamepadResult.DRIVER_STATION;
+            }
+            written[id - 1] = opMode;
+            pad.copy(toSdk(id, values));
+            if (!fromApp(pad)) {
+                // The Driver Station wrote at the same moment, so the pad may hold some
+                // of each. Zero it; the Driver Station's next packet fills it again.
+                pad.reset();
+                return GamepadResult.DRIVER_STATION;
+            }
+            return GamepadResult.APPLIED;
+        }
+        if (!LatestData.usable(id)) {
+            return GamepadResult.NO_OP_MODE;
+        }
+        if (fromDriverStation(LatestData.get(opMode, id))) {
+            return GamepadResult.DRIVER_STATION;
+        }
+        written[id - 1] = opMode;
+        LatestData.set(opMode, id, toSdk(id, values));
+        return GamepadResult.APPLIED;
+    }
+
+    @Override
+    public void resetGamepad(int id) {
+        OpMode opMode = written[id - 1];
+        if (opMode == null) {
+            return;
+        }
+        // First the source, or an iterative OpMode would copy the old values again.
+        if (!(opMode instanceof LinearOpMode) && fromApp(LatestData.get(opMode, id))) {
+            LatestData.set(opMode, id, new Gamepad());
+        }
+        // Also for an iterative OpMode: the SDK hands the same object to the next OpMode.
+        Gamepad pad = pad(opMode, id);
+        if (fromApp(pad)) {
+            pad.reset();
+        }
+        written[id - 1] = null;
+    }
+
+    private static Gamepad pad(OpMode opMode, int id) {
+        return id == 1 ? opMode.gamepad1 : opMode.gamepad2;
+    }
+
+    private static boolean fromApp(Gamepad pad) {
+        return pad != null && pad.getGamepadId() == Gamepad.ID_SYNTHETIC;
+    }
+
+    private static boolean fromDriverStation(Gamepad pad) {
+        return pad != null && pad.getGamepadId() != Gamepad.ID_SYNTHETIC
+                && pad.getGamepadId() != Gamepad.ID_UNASSOCIATED;
+    }
+
+    /**
+     * A gamepad for the SDK to copy. Gamepad.copy() itself fills in the other names
+     * of the buttons, the "trigger pressed" flags and the "was pressed" edges.
+     */
+    private static Gamepad toSdk(int id, GamepadState from) {
+        Gamepad pad = new Gamepad();
+        pad.setGamepadId(Gamepad.ID_SYNTHETIC);
+        pad.setUser(id == 1 ? GamepadUser.ONE : GamepadUser.TWO);
+        pad.refreshTimestamp();
+        pad.left_stick_x = from.leftStickX;
+        pad.left_stick_y = from.leftStickY;
+        pad.right_stick_x = from.rightStickX;
+        pad.right_stick_y = from.rightStickY;
+        pad.left_trigger = from.leftTrigger;
+        pad.right_trigger = from.rightTrigger;
+        pad.a = from.pressed(GamepadState.A);
+        pad.b = from.pressed(GamepadState.B);
+        pad.x = from.pressed(GamepadState.X);
+        pad.y = from.pressed(GamepadState.Y);
+        pad.left_bumper = from.pressed(GamepadState.LEFT_BUMPER);
+        pad.right_bumper = from.pressed(GamepadState.RIGHT_BUMPER);
+        pad.back = from.pressed(GamepadState.BACK);
+        pad.start = from.pressed(GamepadState.START);
+        pad.left_stick_button = from.pressed(GamepadState.LEFT_STICK_BUTTON);
+        pad.right_stick_button = from.pressed(GamepadState.RIGHT_STICK_BUTTON);
+        pad.dpad_up = from.pressed(GamepadState.DPAD_UP);
+        pad.dpad_down = from.pressed(GamepadState.DPAD_DOWN);
+        pad.dpad_left = from.pressed(GamepadState.DPAD_LEFT);
+        pad.dpad_right = from.pressed(GamepadState.DPAD_RIGHT);
+        pad.guide = from.pressed(GamepadState.GUIDE);
+        return pad;
+    }
+
+    /** Runs in the SDK's callbacks. The app's gamepads are zero when it returns, before a new OpMode's code runs. */
     private void moved(Status status) {
         OpModeManagerImpl current = manager;
         String name = current == null ? null : current.getActiveOpModeName();

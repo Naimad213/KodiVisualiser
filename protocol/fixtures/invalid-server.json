@@ -46,5 +46,25 @@
   {
     "name": "opModeResult without ok",
     "frame": "{\"type\":\"opModeResult\",\"requestId\":1}"
+  },
+  {
+    "name": "hello with features as text",
+    "frame": "{\"type\":\"hello\",\"protocol\":1,\"server\":\"a\",\"version\":\"1\",\"features\":\"gamepad\"}"
+  },
+  {
+    "name": "hello with a numeric feature",
+    "frame": "{\"type\":\"hello\",\"protocol\":1,\"server\":\"a\",\"version\":\"1\",\"features\":[1]}"
+  },
+  {
+    "name": "gamepadStatus with an unknown state",
+    "frame": "{\"type\":\"gamepadStatus\",\"id\":1,\"state\":\"mine\"}"
+  },
+  {
+    "name": "gamepadStatus for gamepad 3",
+    "frame": "{\"type\":\"gamepadStatus\",\"id\":3,\"state\":\"yours\"}"
+  },
+  {
+    "name": "gamepadStatus without id",
+    "frame": "{\"type\":\"gamepadStatus\",\"state\":\"yours\"}"
   }
 ]
