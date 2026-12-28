@@ -245,7 +245,8 @@ input[type="checkbox"] {
   border-color: transparent;
 }
 
-.btn[aria-pressed="true"] {
+.btn[aria-pressed="true"],
+.btn[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--lime);
   border-color: var(--live-ink);
   color: var(--on-lime);
