@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { ChevronRight, Copy, Undo2 } from "@lucide/svelte";
+  import { ChevronRight, Copy, RotateCw, Trash2, Undo2 } from "@lucide/svelte";
+  import { socketUrl } from "../live/address";
   import { changedFields, javaLines } from "../live/changes";
+  import { planReapply, savedChanges } from "../live/savedEdits";
   import { useApp } from "./app.svelte";
   import mark from "../brand/kodikas-mark-magenta.svg";
   import ConfigField from "./ConfigField.svelte";
@@ -10,19 +12,40 @@
 
   const changes = $derived(changedFields(link.groups, link.initial, link.values));
   const java = $derived(javaLines(changes));
-  let copied = $state<"yes" | "no" | null>(null);
-  let box = $state<HTMLTextAreaElement | undefined>();
+  /** Which box was copied last, and whether the browser let us. */
+  let copied = $state<{ box: "changes" | "saved"; ok: boolean } | null>(null);
+
+  // Until the first connect, the saved edits are those of the address at the top.
+  $effect(() => {
+    const url = socketUrl(app.address);
+    if (url) link.showSavedEdits(url);
+  });
+
+  const savedEdits = $derived(link.savedEdits);
+  const savedJava = $derived(javaLines(savedChanges(savedEdits)));
+  /** The box of live changes already offers an edit when it lists the same value. */
+  const showSaved = $derived.by(() => {
+    const listed = new Map(changes.map((change) => [change.field.id, change.value]));
+    return savedEdits.some((edit) => listed.get(edit.id) !== edit.value);
+  });
+  const plan = $derived(planReapply(savedEdits, link.groups, link.values));
+
+  function reapply() {
+    for (const edit of plan.send) link.patch(edit.id, edit.value);
+  }
 
   /** The clipboard API needs https; the robot's page is plain http, so fall back to selecting the text. */
-  async function copy() {
+  async function copy(event: MouseEvent & { currentTarget: HTMLElement }, box: "changes" | "saved", text: string) {
+    const area = event.currentTarget.closest("section")?.querySelector("textarea");
+    let ok = true;
     try {
-      await navigator.clipboard.writeText(java);
-      copied = "yes";
+      await navigator.clipboard.writeText(text);
     } catch {
-      box?.focus();
-      box?.select();
-      copied = document.execCommand("copy") ? "yes" : "no";
+      area?.focus();
+      area?.select();
+      ok = document.execCommand("copy");
     }
+    copied = { box, ok };
     setTimeout(() => (copied = null), 2500);
   }
 
@@ -56,7 +79,49 @@
   });
 </script>
 
+{#snippet copyStatus(box: "changes" | "saved")}
+  <span class="hint" role="status">
+    {#if copied?.box === box}{copied.ok ? "Copied." : "Press Ctrl+C to copy the selected text."}{/if}
+  </span>
+{/snippet}
+
+{#snippet savedCard()}
+  {#if showSaved}
+    <section class="changes saved" aria-label="Saved edits">
+      <h2 class="plain">Saved edits ({savedEdits.length})</h2>
+      <p class="hint">
+        The robot confirmed these edits, but it loses them when it restarts. Copy them into your Java code to keep them.
+        {#if !link.savedEditsStored}This browser could not store them, so they are gone when you close or reload this page.{/if}
+        {#if savedEdits.some((edit) => edit.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
+      </p>
+      <textarea readonly rows={Math.min(6, savedEdits.length)} value={savedJava} aria-label="Saved edits as Java"></textarea>
+      <p class="hint">
+        {#if link.state !== "live"}
+          Connect to the robot to apply them again.
+        {:else}
+          {#if plan.send.length > 0}{plan.send.length} can be applied again.{/if}
+          {#if plan.already.length > 0}{plan.already.length} {plan.already.length === 1 ? "is" : "are"} already on the robot.{/if}
+          {#if plan.missing.length > 0}{plan.missing.length} no longer {plan.missing.length === 1 ? "exists" : "exist"} there, or cannot hold the saved value.{/if}
+        {/if}
+      </p>
+      <div class="row">
+        <button class="btn" onclick={(event) => copy(event, "saved", savedJava)}>
+          <Copy size={15} aria-hidden="true" /> Copy as Java
+        </button>
+        <button class="btn" disabled={link.state !== "live" || plan.send.length === 0} onclick={reapply}>
+          <RotateCw size={15} aria-hidden="true" /> Re-apply to robot
+        </button>
+        <button class="btn" onclick={() => link.clearSavedEdits()}>
+          <Trash2 size={15} aria-hidden="true" /> Clear
+        </button>
+        {@render copyStatus("saved")}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
 {#if link.groups.length === 0}
+  {@render savedCard()}
   <div class="empty">
     <img src={mark} alt="" width="29" height="43" />
     {#if link.state === "live"}
@@ -86,18 +151,20 @@
         {#if changes.some((c) => c.initial === null)}A value that started as null cannot be reset here.{/if}
         {#if changes.some((c) => c.field.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
       </p>
-      <textarea bind:this={box} readonly rows={Math.min(6, changes.length)} value={java} aria-label="Changed values as Java"></textarea>
+      <textarea readonly rows={Math.min(6, changes.length)} value={java} aria-label="Changed values as Java"></textarea>
       <div class="row">
-        <button class="btn" onclick={copy}><Copy size={15} aria-hidden="true" /> Copy as Java</button>
+        <button class="btn" onclick={(event) => copy(event, "changes", java)}>
+          <Copy size={15} aria-hidden="true" /> Copy as Java
+        </button>
         <button class="btn" disabled={link.state !== "live"} onclick={resetAll}>
           <Undo2 size={15} aria-hidden="true" /> Reset all
         </button>
-        <span class="hint" role="status">
-          {#if copied === "yes"}Copied.{:else if copied === "no"}Press Ctrl+C to copy the selected text.{/if}
-        </span>
+        {@render copyStatus("changes")}
       </div>
     </section>
   {/if}
+
+  {@render savedCard()}
 
   {#each shown as group (group.id)}
     {@const open = search !== "" || !closed.has(group.id)}
@@ -157,6 +224,11 @@
     gap: 0.45rem;
     padding: 0.7rem 0.9rem;
     background: var(--live-soft);
+  }
+
+  /* Not what the robot has now, so not in the live color. */
+  .changes.saved {
+    background: var(--ground);
   }
 
   .changes textarea {

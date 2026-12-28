@@ -16,6 +16,7 @@ import {
   type WireValue,
 } from "../protocol/messages";
 import { parseServerMessage } from "../protocol/validate";
+import { loadSavedEdits, storeSavedEdits, withConfirmed, type SavedEdit } from "./savedEdits";
 
 export type LinkState =
   | "off" /* the user is not connected */
@@ -67,6 +68,11 @@ export class RobotConnection {
   /** What each value was when it was first seen from this robot, so edits can be shown and undone. */
   initial = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
 
+  /** Edits the robot at this address confirmed; they outlive a drop, a robot restart and a page reload. */
+  savedEdits = $state.raw<SavedEdit[]>([]);
+  /** False when the browser refused to store them, so they last only as long as this page. */
+  savedEditsStored = $state(true);
+
   /** The robot's OpModes; empty until it sends them, and for robots that never do. */
   opModes = $state.raw<OpModeEntry[]>([]);
   opMode = $state.raw<ActiveOpMode>({ name: null, status: "STOPPED" });
@@ -92,6 +98,8 @@ export class RobotConnection {
   #create: (url: string) => Socket;
   #now: () => number;
   #url = "";
+  /** The address `savedEdits` belongs to. */
+  #savedUrl = "";
   #socket: Socket | null = null;
   #attempts = 0;
   #retry: ReturnType<typeof setTimeout> | null = null;
@@ -117,8 +125,12 @@ export class RobotConnection {
 
   connect(url: string): void {
     this.disconnect();
-    if (url !== this.#url) this.#forgetRobot();
+    if (url !== this.#url) {
+      this.#forgetRobot();
+      this.savedEditsStored = true;
+    }
     this.#url = url;
+    if (this.savedEditsStored) this.#loadSavedEdits(url);
     this.#attempts = 0;
     this.#reconnecting = false;
     this.problem = null;
@@ -158,6 +170,15 @@ export class RobotConnection {
       value,
     });
     return true;
+  }
+
+  /** Before the first connect, show what was saved for the address that would be used. */
+  showSavedEdits(url: string): void {
+    if (this.#url === "") this.#loadSavedEdits(url);
+  }
+
+  clearSavedEdits(): void {
+    this.#storeSavedEdits([]);
   }
 
   /** Choose and initialise an OpMode, start the initialised one, or stop the running one. */
@@ -326,6 +347,7 @@ export class RobotConnection {
         }
         if (message.ok) {
           this.values = new Map(this.values).set(message.id, message.value);
+          this.#saveEdit(message.id, message.value);
           if (latest) this.#setStatus(message.id, { kind: "saved" });
         } else if (latest) {
           this.#setStatus(message.id, {
@@ -401,6 +423,26 @@ export class RobotConnection {
     this.#dropSocket();
     this.state = "mismatch";
     this.problem = message;
+  }
+
+  #loadSavedEdits(url: string): void {
+    this.#savedUrl = url;
+    this.savedEdits = loadSavedEdits(url);
+  }
+
+  #saveEdit(id: string, value: WireValue): void {
+    const group = this.groups.find((g) => g.fields.some((f) => f.id === id));
+    const field = group?.fields.find((f) => f.id === id);
+    const first = this.initial.get(id);
+    if (!group || !field || first === undefined) return;
+    // Another tab may have saved edits for the same robot since.
+    const edits = this.savedEditsStored ? loadSavedEdits(this.#savedUrl) : this.savedEdits;
+    this.#storeSavedEdits(withConfirmed(edits, group, field, first, value, Date.now()));
+  }
+
+  #storeSavedEdits(edits: SavedEdit[]): void {
+    this.savedEdits = edits;
+    this.savedEditsStored = storeSavedEdits(this.#savedUrl, edits);
   }
 
   #setStatus(id: string, status: FieldStatus): void {

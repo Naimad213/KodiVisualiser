@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectsOnLoad, defaultAddress, isServedFromRobot, socketUrl } from "../src/live/address";
 import { RobotConnection, type Socket } from "../src/live/connection.svelte";
+import { loadSavedEdits, storeSavedEdits, type SavedEdit } from "../src/live/savedEdits";
 import type { ServerMessage } from "../src/protocol/messages";
 import { Recorder } from "../src/tuning/recorder.svelte";
 
@@ -38,29 +39,26 @@ const tick = (ms: number) => {
   vi.advanceTimersByTime(ms);
 };
 
-const schema = (revision: number): ServerMessage => ({
+const schema = (revision: number, kP = 1): ServerMessage => ({
   type: "configSchema",
   revision,
   groups: [
     {
       id: "a.Drive",
       name: "Drive",
-      fields: [{ id: "a.Drive/kP", path: ["kP"], type: "double", value: 1 }],
+      fields: [{ id: "a.Drive/kP", path: ["kP"], type: "double", value: kP }],
     },
   ],
 });
 
-function goLive(revision = 1) {
+function goLive(revision = 1, kP = 1) {
   socket().open();
   socket().say({ type: "hello", protocol: 1, server: "test", version: "1" });
-  socket().say(schema(revision));
+  socket().say(schema(revision, kP));
 }
 
-beforeEach(() => {
-  vi.useFakeTimers();
-  sockets = [];
-  clock = 0;
-  link = new RobotConnection(
+const newLink = () =>
+  new RobotConnection(
     () => {
       const next = new FakeSocket();
       sockets.push(next);
@@ -68,6 +66,12 @@ beforeEach(() => {
     },
     () => clock,
   );
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sockets = [];
+  clock = 0;
+  link = newLink();
   link.connect("ws://robot:8030");
 });
 
@@ -302,6 +306,144 @@ describe("OpMode control", () => {
     expect(link.runOpMode("stop")).toBe(true);
     const last = socket().sent.at(-1)!;
     expect(last).toMatchObject({ type: "opMode", action: "stop" });
+  });
+});
+
+describe("saved edits", () => {
+  const ROBOT = "ws://robot:8030";
+  const OTHER = "ws://localhost:8030";
+  const kI: SavedEdit = {
+    id: "a.Drive/kI",
+    groupId: "a.Drive",
+    groupName: "Drive",
+    path: ["kI"],
+    type: "double",
+    first: 1,
+    value: 2,
+    savedAt: 1,
+  };
+
+  let stored: Map<string, string>;
+  beforeEach(() => {
+    stored = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Edit kP and let the robot confirm it. */
+  function confirm(value: number, returned = value) {
+    link.patch("a.Drive/kP", value);
+    const requestId = socket().sent.at(-1)!.requestId as number;
+    socket().say({ type: "patchResult", requestId, id: "a.Drive/kP", ok: true, value: returned });
+  }
+  const seen = () => link.savedEdits.map((e) => [e.id, e.first, e.value]);
+
+  it("saves an edit only once the robot confirms it, with the value it returned", () => {
+    goLive();
+    link.patch("a.Drive/kP", 2);
+    expect(link.savedEdits).toEqual([]);
+    confirm(2, 2.5);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2.5]]);
+    expect(loadSavedEdits(ROBOT)).toEqual(link.savedEdits);
+  });
+
+  it("does not save an edit the robot refused", () => {
+    goLive();
+    link.patch("a.Drive/kP", 2);
+    const requestId = socket().sent.at(-1)!.requestId as number;
+    socket().say({ type: "patchResult", requestId, id: "a.Drive/kP", ok: false, error: { code: "out_of_range", message: "Too big." } });
+    expect(link.savedEdits).toEqual([]);
+    expect(stored.size).toBe(0);
+  });
+
+  it("does not save a value the robot's own code changed", () => {
+    goLive();
+    socket().say({ type: "configValues", revision: 1, values: [{ id: "a.Drive/kP", value: 9 }] });
+    expect(link.values.get("a.Drive/kP")).toBe(9);
+    expect(link.savedEdits).toEqual([]);
+    expect(stored.size).toBe(0);
+  });
+
+  it("keeps them when the robot drops out and comes back restarted, and sends nothing by itself", () => {
+    goLive();
+    confirm(2);
+    socket().drop();
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+    tick(500);
+    goLive();
+    expect(link.values.get("a.Drive/kP")).toBe(1);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+    expect(socket().sent.map((m) => m.type)).not.toContain("patchConfig");
+  });
+
+  it("keeps them after a disconnect and in a new page on the same address", () => {
+    goLive();
+    confirm(2);
+    link.disconnect();
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+    link = newLink();
+    link.connect(ROBOT);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+    // The robot still runs with 2, so the new page takes that for the first value.
+    goLive(1, 2);
+    confirm(3);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 3]]);
+  });
+
+  it("shows only the edits of the address in use", () => {
+    goLive();
+    confirm(2);
+    link.connect(OTHER);
+    expect(link.savedEdits).toEqual([]);
+    goLive();
+    confirm(5);
+    link.connect(ROBOT);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+  });
+
+  it("shows and clears them before the first connect, and ignores that call afterwards", () => {
+    storeSavedEdits(ROBOT, [kI]);
+    storeSavedEdits(OTHER, [kI]);
+    link = newLink();
+    link.showSavedEdits(ROBOT);
+    expect(link.savedEdits).toEqual([kI]);
+    link.clearSavedEdits();
+    expect(link.savedEdits).toEqual([]);
+    expect(loadSavedEdits(ROBOT)).toEqual([]);
+    expect(loadSavedEdits(OTHER)).toEqual([kI]);
+    link.connect(ROBOT);
+    link.showSavedEdits(OTHER);
+    expect(link.savedEdits).toEqual([]);
+  });
+
+  it("forgets an edit when the value is reset", () => {
+    goLive();
+    confirm(2);
+    confirm(link.initial.get("a.Drive/kP") as number);
+    expect(link.savedEdits).toEqual([]);
+    expect(loadSavedEdits(ROBOT)).toEqual([]);
+  });
+
+  it("does not lose what another tab saved for the same robot", () => {
+    goLive();
+    storeSavedEdits(ROBOT, [kI]);
+    confirm(2);
+    expect(seen()).toEqual([["a.Drive/kI", 1, 2], ["a.Drive/kP", 1, 2]]);
+  });
+
+  it("keeps them while the page is open when storage is blocked, and says they are not stored", () => {
+    vi.stubGlobal("localStorage", undefined);
+    goLive();
+    confirm(2);
+    expect(link.savedEditsStored).toBe(false);
+    link.disconnect();
+    link.connect(ROBOT);
+    expect(seen()).toEqual([["a.Drive/kP", 1, 2]]);
+    link.clearSavedEdits();
+    expect(link.savedEdits).toEqual([]);
   });
 });
 

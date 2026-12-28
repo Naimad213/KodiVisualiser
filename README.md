@@ -41,6 +41,9 @@ public class DriveTuning {
 
 If your project already uses FTC Dashboard's `@Config` or Panels' `@Configurable`, those classes show up automatically too.
 
+> [!TIP]
+> Copy changed values into your Java code before you restart the robot, because live edits are lost on restart. The browser keeps the last edits the robot confirmed, so you can still copy them or apply them again from the **Config** tab.
+
 ### 2. Send the robot's pose and telemetry
 
 Call `KodiVisualizer.startAt(x, y, heading)` once with where the robot starts on the field (in millimeters and degrees). Then send its pose and any telemetry values inside your loop:
