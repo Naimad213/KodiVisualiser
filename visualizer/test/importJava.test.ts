@@ -16,6 +16,73 @@ const errorOf = (source: string) => {
   return result.error;
 };
 
+/** Lines of KodiPursuit's templates/AutoTemplate.java as they are, without its imports and long comment. */
+const AUTO_TEMPLATE = `
+@Disabled
+@Autonomous(name = "Kodi Auto", group = "Kodi")
+public class AutoTemplate extends LinearOpMode {
+    private enum Step { GO_TO_PICKUP, WAIT_FOR_PIECE, GO_TO_SCORE, RELEASE, DONE }
+
+    @Override
+    public void runOpMode() {
+        MyRobot bot = new MyRobot(hardwareMap, telemetry);
+        ElapsedTime timer = new ElapsedTime();
+        try {
+            while (opModeInInit()) {
+                bot.initLoop();
+            }
+
+            Step step = Step.GO_TO_PICKUP;
+            if (opModeIsActive()) bot.follower.goTo(600, 600, 90).execute();
+
+            while (opModeIsActive() && step != Step.DONE) {
+                bot.update();
+
+                if (bot.follower.status() == PathStatus.NOT_TUNED) continue;
+
+                switch (step) {
+                    case GO_TO_PICKUP:
+                        if (bot.near(600, 600, 150)) bot.intake.collect();
+                        if (bot.follower.finished()) {
+                            timer.reset();
+                            step = Step.WAIT_FOR_PIECE;
+                        }
+                        break;
+
+                    case WAIT_FOR_PIECE:
+                        if (timer.seconds() > 1.5) {
+                            bot.intake.stop();
+                            bot.follower.goTo(0, 1200, 0).execute();
+                            step = Step.GO_TO_SCORE;
+                        }
+                        break;
+
+                    case GO_TO_SCORE:
+                        if (bot.follower.finished()) {
+                            bot.intake.eject();
+                            timer.reset();
+                            step = Step.RELEASE;
+                        }
+                        break;
+
+                    case RELEASE:
+                        if (timer.seconds() > 0.8) {
+                            bot.intake.stop();
+                            step = Step.DONE;
+                        }
+                        break;
+
+                    case DONE:
+                        break;
+                }
+            }
+        } finally {
+            bot.shutdown();
+        }
+    }
+}
+`;
+
 describe("importing Java", () => {
   it("reads chained calls and separate statements in source order", () => {
     const result = read(`
@@ -195,44 +262,141 @@ describe("importing Java", () => {
       ok: true,
       start: doc.start,
       waypoints: doc.waypoints,
+      warnings: [],
     });
   });
 
-  it("reads KodiPursuit's AutoTemplate", () => {
-    const result = read(`
-/**
- * A beginner autonomous for either robot (Pinpoint or two dead wheels + IMU; the choice is the {@code .localizer(...)} line in {@link MyRobot}).
- * lasts, and changes {@code step} when it is done. Units are millimetres and degrees; the robot starts at (0, 0) facing 0.
- */
-@Autonomous(name = "Kodi Auto", group = "Kodi")
-public class AutoTemplate extends LinearOpMode {
-    private enum Step { GO_TO_PICKUP, WAIT_FOR_PIECE, GO_TO_SCORE, RELEASE, DONE }
-
-    @Override
-    public void runOpMode() {
-            Step step = Step.GO_TO_PICKUP;
-            if (opModeIsActive()) bot.follower.goTo(600, 600, 90).execute();
-
-                switch (step) {
-                    case GO_TO_PICKUP:
-                        if (bot.near(600, 600, 150)) bot.intake.collect();
-                        break;
-
-                    case WAIT_FOR_PIECE:
-                        if (timer.seconds() > 1.5) {
-                            bot.intake.stop();
-                            bot.follower.goTo(0, 1200, 0).execute();
-                            step = Step.GO_TO_SCORE;
-                        }
-                        break;
-                }
-    }
-}`);
+  it("reads KodiPursuit's AutoTemplate without a warning", () => {
+    const result = read(AUTO_TEMPLATE);
     expect(result.waypoints).toEqual([
       { x: 600, y: 600, heading: 90 },
       { x: 0, y: 1200, heading: 0 },
     ]);
     expect(result.start).toBeUndefined();
+    expect(result.warnings).toEqual([]);
+  });
+});
+
+describe("warning about code that is not one path", () => {
+  const warningsOf = (...lines: string[]) => read(lines.join("\n")).warnings;
+
+  const LOOP = "is in a loop: it runs more than once in the robot code, but was imported once.";
+  const BRANCH = "are in an if and its else: only one side runs each time, but both were imported.";
+
+  it.each([
+    ["a plain chain", ["V.startAt(1, 2, 3);", "f.goTo(1, 2)", "  .goTo(3, 4)", "  .execute();"]],
+    ["an if without an else", ["if (ready) f.goTo(1, 2);", "f.goTo(3, 4);"]],
+    ["an else with no goTo", ["if (a) { f.goTo(1, 2); } else { stop(); }", "f.goTo(3, 4);"]],
+    ["two separate ifs", ["if (a) f.goTo(1, 2);", "if (b) f.goTo(3, 4); else stop();"]],
+    ["a loop around other code", ["for (int i = 0; i < 3; i++) wait(i);", "f.goTo(1, 2);", "do { x(); } while (y);", "f.goTo(3, 4);"]],
+    ["a loop in a comment or text", ['// for (;;) {', 'log("for (;;) {"); f.goTo(1, 2);']],
+    ["names that hold a keyword", ["format(1); doIt(); whileIdle(); f.goTo(1, 2);"]],
+    ["a lambda and an anonymous class beside it", ["void a() {", "run(() -> { x(); });", "run(new R(1) { int z; });", "f.goTo(1, 2);", "}"]],
+    ["the same start twice", ["b.startPose(1, 2, 3);", "V.startAt(1, 2, 3);", "f.goTo(1, 2);"]],
+  ])("says nothing for %s", (_name, lines) => {
+    expect(warningsOf(...lines)).toEqual([]);
+  });
+
+  it.each([
+    "opModeIsActive()",
+    "opModeIsActive() && step != Step.DONE",
+    "step < 3 && this.opModeIsActive()",
+    "opModeIsActive() && (a || b)",
+    "!isStopRequested()",
+    "!isStarted() && !isStopRequested()",
+    "opModeInInit()",
+  ])("takes while (%s) as the OpMode loop", (condition) => {
+    expect(warningsOf(`while (${condition}) { if (a) { f.goTo(1, 2); } }`)).toEqual([]);
+  });
+
+  it.each([
+    "i < 3",
+    "true",
+    "!opModeIsActive()",
+    "isStopRequested()",
+    "opModeIsActive() || i < 3",
+  ])("takes while (%s) as a loop", (condition) => {
+    expect(warningsOf(`while (${condition}) {`, "f.goTo(1, 2);", "}")).toEqual([`Line 2 ${LOOP}`]);
+  });
+
+  it.each([
+    ["for with braces", ["for (int i = 0; i < 3; i++) {", "  f.goTo(1, 2);", "}"]],
+    ["for without braces", ["for (int i = 0; i < 3; i++)", "  f.goTo(1, 2);", "f.goTo(3, 4);"]],
+    ["for each", ["for (Spot s : spots) if (s.free) {", "  f.goTo(1, 2);", "}"]],
+    ["do", ["do {", "  f.goTo(1, 2);", "} while (opModeIsActive());", "f.goTo(3, 4);"]],
+    ["do without braces", ["do", "  f.goTo(1, 2);", "while (x);", "f.goTo(3, 4);"]],
+    ["the OpMode loop inside a for", ["for (;;) while (opModeIsActive()) {", "  f.goTo(1, 2);", "}"]],
+    ["a for that is cut off", ["for (;;) {", "  f.goTo(1, 2);"]],
+  ])("names the line in a loop: %s", (_name, lines) => {
+    expect(warningsOf(...lines)).toContain(`Line 2 ${LOOP}`);
+  });
+
+  it("names every line in loops once", () => {
+    expect(warningsOf("for (;;) {", "f.goTo(1, 2).goTo(3, 4);", "f.goTo(5, 6);", "}", "while (x) f.goTo(7, 8);")).toEqual([
+      "Lines 2, 3 and 5 are in a loop: they run more than once in the robot code, but were imported once.",
+    ]);
+    const many = Array.from({ length: 20 }, () => "f.goTo(1, 2);");
+    expect(warningsOf("for (;;) {", ...many, "}")[0]).toContain("Lines 2, 3, 4, 5, 6 and 15 more are in a loop");
+  });
+
+  it.each([
+    ["with braces", ["if (left) {", "  f.goTo(1, 2);", "} else {", "  f.goTo(3, 4);", "}"]],
+    ["without braces", ["if (left)", "  f.goTo(1, 2);", "else", "  f.goTo(3, 4);"]],
+    ["with else if", ["if (left) {", "  f.goTo(1, 2);", "} else if (right) {", "  f.goTo(3, 4);", "}"]],
+    ["past a switch and a try", ["if (left) switch (x) { case 1:", "  f.goTo(1, 2); }", "else try { x(); } finally {", "  f.goTo(3, 4); }"]],
+  ])("names both sides of an if and its else %s", (_name, lines) => {
+    expect(warningsOf(...lines, "f.goTo(5, 6);")).toEqual([`Lines 2 and 4 ${BRANCH}`]);
+  });
+
+  it("names a chain of three once, and the inner if of a dangling else", () => {
+    expect(warningsOf("if (a) f.goTo(1, 2);", "else if (b) f.goTo(3, 4);", "else f.goTo(5, 6);")).toEqual([
+      "Lines 1, 2 and 3 are in an if and its else: only one side runs each time, but all were imported.",
+    ]);
+    expect(warningsOf("if (a)", "if (b) f.goTo(1, 2);", "else f.goTo(3, 4);", "f.goTo(5, 6);")).toEqual([
+      `Lines 2 and 3 ${BRANCH}`,
+    ]);
+  });
+
+  it("reads one line with both sides", () => {
+    expect(warningsOf("if (a) f.goTo(1, 2); else f.goTo(3, 4);")).toEqual([
+      "Line 1 has goTo calls in an if and its else: only one side runs each time, but both were imported.",
+    ]);
+  });
+
+  it("names the methods, and which of several starts was used", () => {
+    const code = [
+      "class Auto {",
+      "  void left() throws InterruptedException {",
+      "    V.startAt(1, 2, 3);",
+      "    f.goTo(1, 2);",
+      "  }",
+      "  public void right(int a) {",
+      "    V.startAt(4, 5, 6);",
+      "    f.goTo(3, 4);",
+      "    f.goTo(5, 6);",
+      "  }",
+      "}",
+    ];
+    expect(warningsOf(...code)).toEqual([
+      "There are goTo calls in more than one method: left (line 4), right (lines 8 and 9). They were joined into one path.",
+      "There are different start poses on lines 3 and 7. The last one was used: 4, 5, 6° on line 7.",
+    ]);
+  });
+
+  it("says when brackets do not pair up", () => {
+    const text = (line: number) =>
+      `The brackets on line ${line} do not pair up, so a loop or an else may have been missed. Check the list.`;
+    expect(warningsOf("  f.goTo(1, 2);", "} else {", "  f.goTo(3, 4);", "}")).toEqual([text(2)]);
+    expect(warningsOf("f.goTo(1, 2);", "void a() {", "x();")).toEqual([text(2)]);
+    expect(warningsOf("f.goTo(1, 2);", "if (a {", "}")).toEqual([text(2)]);
+  });
+
+  it("stays quick on long and deeply nested code", () => {
+    const began = performance.now();
+    for (const part of ["if(a)", "{", "}", "(", "for(;;){", "if(a)b;else ", "startAt(1,2,3);"]) {
+      importJava(`f.goTo(1, 2);${part.repeat(Math.floor(500_000 / part.length))}`);
+    }
+    expect(performance.now() - began).toBeLessThan(5000);
   });
 });
 

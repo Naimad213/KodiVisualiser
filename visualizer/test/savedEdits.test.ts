@@ -181,8 +181,34 @@ describe("planReapply", () => {
   const plan = (saved: SavedEdit[], ...fields: ConfigField[]) => {
     const values = new Map<string, WireValue>(fields.map((f) => [f.id, f.value]));
     const { send, already, missing } = planReapply(saved, [drive(...fields)], values);
-    return [send, already, missing].map((list) => list.map((e) => e.path.join("/")));
+    return [send.map(({ edit }) => edit), already, missing].map((list) => list.map((e) => e.path.join("/")));
   };
+
+  it("lists the name, the robot's value now and the saved value of what it would send", () => {
+    const text = { type: "string", first: "x", value: "" } as const;
+    const saved = [edit("pid/kP"), edit("positions/2", { value: "NaN" }), edit("label", text), edit("old"), edit("kI")];
+    const fields = [
+      field("pid/kP"),
+      field("positions/2"),
+      field("label", { type: "string", value: null }),
+      field("kI", { value: 2 }),
+    ];
+    const values = new Map<string, WireValue>([
+      ["a.Drive/pid/kP", 0.5],
+      ["a.Drive/positions/2", 4],
+      ["a.Drive/label", "2"],
+      ["a.Drive/kI", 2],
+    ]);
+    const { send } = planReapply(saved, [drive(...fields)], values);
+    expect(send).toEqual([
+      { edit: saved[0], name: "Drive.pid.kP", now: "0.5", saved: "2" },
+      { edit: saved[1], name: "Drive.positions[2]", now: "4", saved: "NaN" },
+      // Quotes keep an empty text visible, and tell "2" from 2.
+      { edit: saved[2], name: "Drive.label", now: '"2"', saved: '""' },
+    ]);
+    const label = planReapply([saved[2]], [drive(fields[2])], new Map([["a.Drive/label", null]]));
+    expect(label.send[0].now).toBe("null");
+  });
 
   it("sends what differs and tells apart what is there and what is gone", () => {
     expect(

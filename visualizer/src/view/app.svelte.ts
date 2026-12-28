@@ -40,6 +40,8 @@ const ADDRESS_KEY = "kodi_address";
 /** Millimeters from the last point to a new one added without a click. */
 const NEW_LEG = 600;
 
+export type RobotPathResult = { ok: true; startMoved: boolean; text: string } | { ok: false; text: string };
+
 export class AppState {
   project = new ProjectStore<PathDoc>(createDefaultPath());
   link = new RobotConnection();
@@ -242,12 +244,20 @@ export class AppState {
     this.#selected = 0;
   }
 
-  /** Replace the plan's path with one the robot sent. Returns why it could not, or null. */
-  useRobotPath(path: RobotPath): string | null {
+  /** Replace the plan's path with one the robot sent. Returns what happened, worded for the user. */
+  useRobotPath(path: RobotPath): RobotPathResult {
     const result = pathFromRobot(path.points, this.project.doc.start);
-    if ("error" in result) return result.error;
+    if ("error" in result) return { ok: false, text: result.error };
     this.importPath(result);
-    return null;
+    const { start, startMoved, waypoints } = result;
+    const count = waypoints.length;
+    return {
+      ok: true,
+      startMoved,
+      text: startMoved
+        ? `The start moved to ${start.x}, ${start.y}. Its heading stays ${start.heading}°, because the robot does not send one: check it.`
+        : `Took ${count} ${count === 1 ? "waypoint" : "waypoints"} from the robot. The start did not move.`,
+    };
   }
 
   /** Take the robot's pursuit values into the plan. */

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleAlert, CircleCheck, FileInput, X } from "@lucide/svelte";
+  import { CircleAlert, CircleCheck, FileInput, TriangleAlert, X } from "@lucide/svelte";
   import { importJava } from "../planner/importJava";
   import { useApp } from "./app.svelte";
 
@@ -17,6 +17,10 @@
     const start = result.start ? "and a start pose" : "and no start pose, so the plan keeps its own";
     return `Found ${count} ${count === 1 ? "waypoint" : "waypoints"} ${start}.`;
   });
+
+  /** As in the waypoint list of the plan. */
+  const pose = (x: number, y: number, heading: number | null) =>
+    `${x}, ${y}, ${heading === null ? "keep" : `${heading}°`}`;
 
   $effect(() => dialog.showModal());
 
@@ -41,7 +45,7 @@
     <textarea
       id="import-code"
       bind:value={code}
-      aria-describedby="import-found import-note"
+      aria-describedby="import-found import-warnings import-note"
       aria-invalid={result?.ok === false}
       placeholder={"follower.goTo(600, 600, 90)\n        .goTo(0, 1200)\n        .execute();"}
       rows="14"
@@ -59,6 +63,27 @@
       {/if}
       <span>{found}</span>
     </p>
+    <div id="import-warnings" role="status">
+      {#if result?.ok && result.warnings.length > 0}
+        <div class="warnings">
+          <p><TriangleAlert size={16} aria-hidden="true" /> <strong>Check before you import</strong></p>
+          <ul>
+            {#each result.warnings as warning, index (index)}
+              <li>{warning}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </div>
+    {#if result?.ok}
+      {@const start = result.start ?? app.project.doc.start}
+      <p class="start">Start: {pose(start.x, start.y, start.heading)}{result.start ? "" : " (from the plan)"}</p>
+      <ol class="points" aria-label="Waypoints found">
+        {#each result.waypoints as { x, y, heading }, index (index)}
+          <li>{index + 1}: {pose(x, y, heading)}</li>
+        {/each}
+      </ol>
+    {/if}
     <p id="import-note" class="hint">Importing replaces your waypoints. Undo brings them back.</p>
   </div>
 
@@ -155,7 +180,47 @@
     color: var(--bad);
   }
 
-  .found > :global(svg) {
+  .found > :global(svg),
+  .warnings :global(svg) {
     flex: none;
+  }
+
+  .warnings {
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--ground);
+    overflow-wrap: anywhere;
+  }
+
+  .warnings p {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .warnings ul {
+    max-height: 9rem;
+    overflow: auto;
+    padding-left: 1.3rem;
+    list-style: disc;
+  }
+
+  .start,
+  .points {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .points {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.1rem 0.8rem;
+    max-height: 6.5rem;
+    overflow: auto;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
   }
 </style>

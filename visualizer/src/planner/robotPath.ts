@@ -53,11 +53,14 @@ function corners(points: FieldPoint[]): FieldPoint[] {
 // Adding 0 turns -0 into 0.
 const whole = (value: number) => Math.round(value) + 0;
 
-/** `points` are field millimeters. The robot sends no headings, so every waypoint keeps the heading. */
+/**
+ * `points` are field millimeters. The robot sends no headings, so every waypoint
+ * keeps the heading, and a start that moved keeps the plan's, which may be wrong.
+ */
 export function pathFromRobot(
   points: [number, number][],
   start: StartPose,
-): { start: StartPose; waypoints: Waypoint[] } | { error: string } {
+): { start: StartPose; startMoved: boolean; waypoints: Waypoint[] } | { error: string } {
   if (points.length === 0) return { error: "The robot's path is empty." };
   const [first, ...rest] = points;
   const from =
@@ -80,5 +83,5 @@ export function pathFromRobot(
   if (waypoints.length > MAX_WAYPOINTS) {
     return { error: `The robot's path needs ${waypoints.length} waypoints. The limit is ${MAX_WAYPOINTS}.` };
   }
-  return { start: from, waypoints };
+  return { start: from, startMoved: from !== start, waypoints };
 }

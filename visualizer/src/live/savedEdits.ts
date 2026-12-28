@@ -6,7 +6,7 @@
  */
 import type { ConfigField, ConfigGroup, FieldType, WireValue } from "../protocol/messages";
 import { coerceValue } from "../protocol/values";
-import type { Change } from "./changes";
+import { javaTarget, type Change } from "./changes";
 
 export interface SavedEdit {
   id: string;
@@ -65,8 +65,23 @@ export function withConfirmed(
   return [...rest, edit].slice(-MAX_EDITS);
 }
 
+/** One value that would be sent, with the texts to show before it is. */
+export interface Resend {
+  edit: SavedEdit;
+  /** As in the Java code, such as `Drive.pid.kP`. */
+  name: string;
+  /** What the robot has now. */
+  now: string;
+  /** What it would get. */
+  saved: string;
+}
+
+/** Text in quotes, so an empty one can be seen and "2" is not taken for 2. */
+const shown = (type: FieldType, value: WireValue) =>
+  type === "string" && value !== null ? JSON.stringify(value) : String(value);
+
 export interface ReapplyPlan {
-  send: SavedEdit[];
+  send: Resend[];
   /** The robot has this value now. */
   already: SavedEdit[];
   /** The field is gone, or can no longer hold this value. */
@@ -85,7 +100,14 @@ export function planReapply(
     const field = fields.get(edit.id);
     if (!field || field.type !== edit.type || !coerceValue(field, edit.value).ok) plan.missing.push(edit);
     else if (values.get(edit.id) === edit.value) plan.already.push(edit);
-    else plan.send.push(edit);
+    else {
+      plan.send.push({
+        edit,
+        name: javaTarget({ id: edit.groupId, name: edit.groupName, fields: [] }, field),
+        now: shown(field.type, values.get(edit.id) ?? null),
+        saved: shown(field.type, edit.value),
+      });
+    }
   }
   return plan;
 }

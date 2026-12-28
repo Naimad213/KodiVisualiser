@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, Copy, RotateCw, Trash2, Undo2 } from "@lucide/svelte";
+  import { ChevronRight, Copy, RotateCw, Send, Trash2, Undo2 } from "@lucide/svelte";
   import { socketUrl } from "../live/address";
   import { changedFields, javaLines } from "../live/changes";
   import { planReapply, savedChanges } from "../live/savedEdits";
@@ -30,8 +30,33 @@
   });
   const plan = $derived(planReapply(savedEdits, link.groups, link.values));
 
-  function reapply() {
-    for (const edit of plan.send) link.patch(edit.id, edit.value);
+  /** What the user sees before sending. Confirming holds only for exactly this. */
+  const offer = $derived(
+    JSON.stringify([link.state, plan.send.map(({ edit, now, saved }) => [edit.id, now, saved])]),
+  );
+  let confirming = $state<string | null>(null);
+  const confirmed = $derived(confirming === offer);
+  // Forget it for good, so it does not come back when the old values do.
+  $effect(() => {
+    if (confirming !== offer) confirming = null;
+  });
+  let reapplyButton = $state<HTMLButtonElement>();
+
+  function reapply(event: MouseEvent) {
+    if (!confirmed) {
+      confirming = offer;
+      return;
+    }
+    // The second half of a double-click is not an answer.
+    if (event.detail > 1) return;
+    confirming = null;
+    for (const { edit } of plan.send) link.patch(edit.id, edit.value);
+  }
+
+  function cancelReapply() {
+    confirming = null;
+    // The Cancel button goes away, so the focus needs a place.
+    reapplyButton?.focus();
   }
 
   /** The clipboard API needs https; the robot's page is plain http, so fall back to selecting the text. */
@@ -94,23 +119,44 @@
         {#if !link.savedEditsStored}This browser could not store them, so they are gone when you close or reload this page.{/if}
         {#if savedEdits.some((edit) => edit.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
       </p>
+      <p class="hint">Edits are kept per address. Another robot with the same address shows them too, so check that this is the right robot.</p>
       <textarea readonly rows={Math.min(6, savedEdits.length)} value={savedJava} aria-label="Saved edits as Java"></textarea>
       <p class="hint">
         {#if link.state !== "live"}
           Connect to the robot to apply them again.
         {:else}
-          {#if plan.send.length > 0}{plan.send.length} can be applied again.{/if}
           {#if plan.already.length > 0}{plan.already.length} {plan.already.length === 1 ? "is" : "are"} already on the robot.{/if}
           {#if plan.missing.length > 0}{plan.missing.length} no longer {plan.missing.length === 1 ? "exists" : "exist"} there, or cannot hold the saved value.{/if}
         {/if}
       </p>
+      {#if link.state === "live" && plan.send.length > 0}
+        <p id="resend-title">Re-apply changes {plan.send.length} {plan.send.length === 1 ? "value" : "values"} on the robot:</p>
+        <ul class="resend" aria-labelledby="resend-title">
+          {#each plan.send as { edit, name, now, saved } (edit.id)}
+            <li><strong>{name}</strong> <span>now {now}, saved {saved}</span></li>
+          {/each}
+        </ul>
+      {/if}
       <div class="row">
         <button class="btn" onclick={(event) => copy(event, "saved", savedJava)}>
           <Copy size={15} aria-hidden="true" /> Copy as Java
         </button>
-        <button class="btn" disabled={link.state !== "live" || plan.send.length === 0} onclick={reapply}>
-          <RotateCw size={15} aria-hidden="true" /> Re-apply to robot
+        <button
+          class="btn"
+          class:primary={confirmed}
+          bind:this={reapplyButton}
+          disabled={link.state !== "live" || plan.send.length === 0}
+          onclick={reapply}
+        >
+          {#if confirmed}
+            <Send size={15} aria-hidden="true" /> Send {plan.send.length} {plan.send.length === 1 ? "value" : "values"}
+          {:else}
+            <RotateCw size={15} aria-hidden="true" /> Re-apply to robot
+          {/if}
         </button>
+        {#if confirmed}
+          <button class="btn" onclick={cancelReapply}>Cancel</button>
+        {/if}
         <button class="btn" onclick={() => link.clearSavedEdits()}>
           <Trash2 size={15} aria-hidden="true" /> Clear
         </button>
@@ -240,6 +286,20 @@
     background: var(--panel);
     font-family: ui-monospace, Consolas, monospace;
     font-size: 0.82rem;
+  }
+
+  .resend {
+    display: grid;
+    gap: 0.15rem;
+    max-height: 9rem;
+    overflow: auto;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 0.87rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
 
   .changes .row {

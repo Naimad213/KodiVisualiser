@@ -2,7 +2,7 @@
   import { ArrowDown, ArrowUp, Bot, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
   import { FIELD_SIZE } from "../lib/config/defaults";
   import { missing, type DriveModel, type PursuitParams } from "../pursuit/params";
-  import { useApp } from "./app.svelte";
+  import { useApp, type RobotPathResult } from "./app.svelte";
   import NumberInput from "./NumberInput.svelte";
 
   const app = useApp();
@@ -20,10 +20,16 @@
   const robotPath = $derived(
     app.link.paths.find((path) => path.id === chosenPath) ?? app.link.paths.at(0),
   );
-  let robotPathProblem = $state<string | null>(null);
+  /** What the last use did, and the plan it left. */
+  let robotPathUsed = $state.raw<{ result: RobotPathResult; doc: typeof project.doc } | null>(null);
+  const robotPathProblem = $derived(robotPathUsed?.result.ok === false ? robotPathUsed.result.text : null);
+  /** Only while the plan is still what the robot's path made it: any edit or undo ends it. */
+  const robotPathTaken = $derived(
+    robotPathUsed?.result.ok && robotPathUsed.doc === project.doc ? robotPathUsed.result : null,
+  );
 
   function takeRobotPath() {
-    if (robotPath) robotPathProblem = app.useRobotPath(robotPath);
+    if (robotPath) robotPathUsed = { result: app.useRobotPath(robotPath), doc: project.doc };
   }
 
   /** How the simulated run ended, in words. */
@@ -98,7 +104,7 @@
             value={robotPath.id}
             onchange={(e) => {
               chosenPath = e.currentTarget.value;
-              robotPathProblem = null;
+              robotPathUsed = null;
             }}
           >
             {#each app.link.paths as path (path.id)}
@@ -117,6 +123,17 @@
       </p>
     {/if}
   {/if}
+  <!-- Always here, so a screen reader hears it fill. Outside the block above, as a robot restart empties that. -->
+  <p class="taken" class:visually-hidden={!robotPathTaken} role="status">
+    {#if robotPathTaken}
+      {#if robotPathTaken.startMoved}
+        <CircleAlert size={15} aria-hidden="true" />
+      {:else}
+        <CircleCheck size={15} aria-hidden="true" />
+      {/if}
+      <span>{robotPathTaken.text}</span>
+    {/if}
+  </p>
   {#if waypoints.length > 0}
     <ol class="list">
       {#each waypoints as waypoint, index (index)}
@@ -248,7 +265,20 @@
     font-weight: 650;
   }
 
-  .problem > :global(svg) {
+  .taken {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  .taken > :global(svg) {
+    margin-top: 0.2rem;
+  }
+
+  .problem > :global(svg),
+  .taken > :global(svg) {
     flex: none;
   }
 

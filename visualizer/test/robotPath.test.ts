@@ -28,7 +28,11 @@ function distance([x, y]: [number, number], corners: { x: number; y: number }[])
 describe("a path from the robot", () => {
   it("keeps only the end of a straight line", () => {
     const points: Points = Array.from({ length: 101 }, (_, i) => [900 + (i % 2) * 5, 300 + i * 10]);
-    expect(read(points)).toEqual({ start, waypoints: [{ x: 0, y: 1000, heading: null }] });
+    expect(read(points)).toEqual({
+      start,
+      startMoved: false,
+      waypoints: [{ x: 0, y: 1000, heading: null }],
+    });
   });
 
   it("keeps the corners", () => {
@@ -83,10 +87,12 @@ describe("a path from the robot", () => {
   it("keeps the plan's start up to 50 mm away, and moves it beyond that", () => {
     expect(read([[950, 300], [900, 1300]])).toEqual({
       start,
+      startMoved: false,
       waypoints: [{ x: 0, y: 1000, heading: null }],
     });
     expect(read([[951.4, 299.6], [951, 1300]])).toEqual({
       start: { x: 951, y: 300, heading: 90 },
+      startMoved: true,
       waypoints: [{ x: 0, y: 1000, heading: null }],
     });
   });
@@ -121,7 +127,7 @@ describe("using the robot's path in the plan", () => {
     const before = app.project.doc;
     app.select(2);
     app.playback.percent = 50;
-    expect(app.useRobotPath({ id: "auto", points: [[1000, 1000], [1000, 1500]] })).toBeNull();
+    expect(app.useRobotPath({ id: "auto", points: [[1000, 1000], [1000, 1500]] }).ok).toBe(true);
     expect(app.project.doc).toEqual({
       ...before,
       start: { x: 1000, y: 1000, heading: 90 },
@@ -137,8 +143,26 @@ describe("using the robot's path in the plan", () => {
   it("changes nothing when the path cannot be used", () => {
     const app = new AppState();
     const before = app.project.doc;
-    expect(app.useRobotPath({ id: "auto", points: [[1, 1]] })).toEqual(expect.any(String));
+    expect(app.useRobotPath({ id: "auto", points: [[1, 1]] })).toEqual({
+      ok: false,
+      text: "The robot's path has no points past its start.",
+    });
     expect(app.project.doc).toBe(before);
     expect(app.project.canUndo).toBe(false);
+  });
+
+  it("says when the start moved, and that its heading is a guess", () => {
+    const app = new AppState();
+    app.setStart({ x: 100, y: 100, heading: 90 });
+    expect(app.useRobotPath({ id: "auto", points: [[900, 600], [900, 1600]] })).toEqual({
+      ok: true,
+      startMoved: true,
+      text: "The start moved to 900, 600. Its heading stays 90°, because the robot does not send one: check it.",
+    });
+    expect(app.useRobotPath({ id: "auto", points: [[910, 600], [900, 1600]] })).toEqual({
+      ok: true,
+      startMoved: false,
+      text: "Took 1 waypoint from the robot. The start did not move.",
+    });
   });
 });
