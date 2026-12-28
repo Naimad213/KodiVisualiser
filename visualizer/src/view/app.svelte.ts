@@ -6,6 +6,7 @@ import type { BasePoint } from "../lib/types";
 import { clampFieldCoordinate } from "../lib/utils/math";
 import { connectsOnLoad, defaultAddress, socketUrl } from "../live/address";
 import { RobotConnection } from "../live/connection.svelte";
+import { BrowserGamepad } from "../live/gamepad.svelte";
 import type { ImportedPath } from "../planner/importJava";
 import { mirrorPath, type MirrorAxis } from "../planner/mirror";
 import {
@@ -44,6 +45,8 @@ export class AppState {
   link = new RobotConnection();
   /** Poses and speeds recorded from the robot while testing. */
   recorder = new Recorder(this.link);
+  /** Drives the robot from a controller on this computer; off until the user turns it on. */
+  gamepad = new BrowserGamepad(this.link);
   /** The side panel's open tab. */
   tab = $state<Tab>("Path");
   /** What the run is judged as; "AUTO" picks from the path. */
@@ -114,6 +117,10 @@ export class AppState {
   snap = $state(false);
   /** A short message about the last file action. */
   notice = $state<string | null>(null);
+
+  constructor() {
+    $effect(() => () => this.gamepad.turnOff());
+  }
 
   start(): void {
     const saved = localStorage.getItem(ADDRESS_KEY);

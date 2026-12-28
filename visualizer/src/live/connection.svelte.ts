@@ -7,6 +7,9 @@ import {
   PROTOCOL_VERSION,
   type ActiveOpMode,
   type ClientMessage,
+  type GamepadId,
+  type GamepadSlotState,
+  type GamepadValues,
   type OpModeEntry,
   type ConfigGroup,
   type Pose,
@@ -16,6 +19,7 @@ import {
   type WireValue,
 } from "../protocol/messages";
 import { parseServerMessage } from "../protocol/validate";
+import { isNeutral } from "./gamepadMap";
 import { loadSavedEdits, storeSavedEdits, withConfirmed, type SavedEdit } from "./savedEdits";
 
 export type LinkState =
@@ -34,10 +38,21 @@ export type FieldStatus =
 export interface Socket {
   send(data: string): void;
   close(): void;
+  /** Bytes given to send() that are still waiting to leave. */
+  readonly bufferedAmount?: number;
   onopen: ((event: unknown) => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   onclose: ((event: unknown) => void) | null;
   onerror: ((event: unknown) => void) | null;
+}
+
+/** What driving from the browser has to hear at once, not at its next look. */
+export interface GamepadListener {
+  status(id: GamepadId, state: GamepadSlotState): void;
+  /** The active OpMode or its status changed, or this page is about to ask for that. */
+  opModeMoved(): void;
+  /** The robot is gone, or about to be let go, or another one answers. */
+  linkEnded(): void;
 }
 
 const RETRY_MS = [500, 1000, 2000, 4000, 5000];
@@ -53,11 +68,15 @@ const TRAIL_JUMP = 600;
 const OPMODE_WAIT_MS = 10_000;
 /** A config patch with no answer after this long stops showing as pending. */
 const PATCH_WAIT_MS = 10_000;
+/** Bytes waiting on a slow link, about 20 gamepad frames, past which a new one would arrive too late. */
+const GAMEPAD_WAITING_LIMIT = 2048;
 
 export class RobotConnection {
   state = $state<LinkState>("off");
   latencyMs = $state<number | null>(null);
   server = $state<string>("");
+  /** What the robot said it can do beyond the basic protocol. */
+  features = $state.raw<string[]>([]);
   /** The last problem worth telling the user about. */
   problem = $state<string | null>(null);
 
@@ -94,6 +113,8 @@ export class RobotConnection {
   timeMs = $state(0);
   /** The number of the last telemetry that carried a pose; a frame without one leaves `pose` as it was. */
   poseSeq = $state(0);
+
+  gamepadListener: GamepadListener | null = null;
 
   #create: (url: string) => Socket;
   #now: () => number;
@@ -138,6 +159,7 @@ export class RobotConnection {
   }
 
   disconnect(): void {
+    if (this.state === "live") this.gamepadListener?.linkEnded();
     this.#clearTimers();
     this.#dropSocket();
     this.#dropPending();
@@ -185,6 +207,8 @@ export class RobotConnection {
   runOpMode(action: "init" | "start" | "stop", name?: string): boolean {
     if (this.state !== "live") return false;
     if (action !== "stop" && this.opModeBusy) return false;
+    // Before the command, so a held stick does not carry into what it starts.
+    this.gamepadListener?.opModeMoved();
     if (this.#opModeTimer) clearTimeout(this.#opModeTimer);
     const requestId = ++this.#requestId;
     this.#opModeRequest = requestId;
@@ -197,6 +221,25 @@ export class RobotConnection {
         : { type: "opMode", requestId, action },
     );
     return true;
+  }
+
+  /** True if the robot takes gamepad values from an app. */
+  get hasGamepad(): boolean {
+    return this.features.includes("gamepad");
+  }
+
+  /** Returns false if the values were not sent. On a slow link only zeros still go out. */
+  sendGamepad(id: GamepadId, values: GamepadValues): boolean {
+    if (this.state !== "live" || !this.hasGamepad) return false;
+    const waiting = this.#socket?.bufferedAmount ?? 0;
+    if (waiting > GAMEPAD_WAITING_LIMIT && !isNeutral(values)) return false;
+    this.#send({ type: "gamepad", id, ...values });
+    // Sending may have found the connection lost.
+    return this.#socket !== null;
+  }
+
+  releaseGamepad(id: GamepadId): void {
+    if (this.state === "live" && this.hasGamepad) this.#send({ type: "gamepadRelease", id });
   }
 
   #opModeDone(requestId: number): void {
@@ -265,6 +308,7 @@ export class RobotConnection {
     this.#dropPending();
     this.state = "waiting";
     this.latencyMs = null;
+    this.gamepadListener?.linkEnded();
     const delay = RETRY_MS[Math.min(this.#attempts, RETRY_MS.length - 1)];
     this.#attempts++;
     this.#reconnecting = true;
@@ -295,9 +339,11 @@ export class RobotConnection {
           );
           return;
         }
+        this.gamepadListener?.linkEnded();
         this.#attempts = 0;
         this.#forgetRobot(this.#reconnecting);
         this.#reconnecting = false;
+        this.features = message.features ?? [];
         this.server = `${message.server} ${message.version}`;
         this.state = "live";
         this.problem = null;
@@ -366,7 +412,16 @@ export class RobotConnection {
       case "opModes":
         this.hasOpModes = true;
         this.opModes = message.opModes;
-        this.opMode = message.active;
+        {
+          const { name, status } = this.opMode;
+          this.opMode = message.active;
+          if (name !== message.active.name || status !== message.active.status) {
+            this.gamepadListener?.opModeMoved();
+          }
+        }
+        break;
+      case "gamepadStatus":
+        this.gamepadListener?.status(message.id, message.state);
         break;
       case "opModeResult":
         if (message.requestId !== this.#opModeRequest) break;
@@ -422,6 +477,7 @@ export class RobotConnection {
     this.#clearTimers();
     this.#dropSocket();
     this.state = "mismatch";
+    this.gamepadListener?.linkEnded();
     this.problem = message;
   }
 
@@ -481,6 +537,7 @@ export class RobotConnection {
     this.timeMs = 0;
     this.poseSeq = 0;
     this.server = "";
+    this.features = [];
   }
 
   #dropSocket(): void {

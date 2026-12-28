@@ -8,6 +8,7 @@ import { Recorder } from "../src/tuning/recorder.svelte";
 class FakeSocket implements Socket {
   sent: Array<Record<string, unknown>> = [];
   closed = false;
+  bufferedAmount = 0;
   onopen: Socket["onopen"] = null;
   onmessage: Socket["onmessage"] = null;
   onclose: Socket["onclose"] = null;
@@ -306,6 +307,67 @@ describe("OpMode control", () => {
     expect(link.runOpMode("stop")).toBe(true);
     const last = socket().sent.at(-1)!;
     expect(last).toMatchObject({ type: "opMode", action: "stop" });
+  });
+});
+
+describe("the gamepad's link", () => {
+  const still = { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0 };
+  const moving = { ...still, ly: -1 };
+  const hello = (features?: string[]): ServerMessage => ({
+    type: "hello", protocol: 1, server: "test", version: "1", features,
+  });
+  const types = () => socket().sent.map((m) => m.type);
+
+  it("keeps what the robot can do, until another hello", () => {
+    expect(link.features).toEqual([]);
+    socket().open();
+    socket().say(hello(["gamepad"]));
+    expect(link.features).toEqual(["gamepad"]);
+    socket().say(hello());
+    expect(link.features).toEqual([]);
+  });
+
+  it("sends only while live, and only to a robot that takes it", () => {
+    socket().open();
+    expect(link.sendGamepad(1, moving)).toBe(false);
+    link.releaseGamepad(1);
+    socket().say(hello());
+    expect(link.sendGamepad(1, moving)).toBe(false);
+    link.releaseGamepad(1);
+    expect(types()).toEqual(["hello", "ping"]);
+    socket().say(hello(["gamepad"]));
+    expect(link.sendGamepad(2, moving)).toBe(true);
+    expect(socket().sent.at(-1)).toEqual({ type: "gamepad", id: 2, ...moving });
+    link.releaseGamepad(2);
+    expect(socket().sent.at(-1)).toEqual({ type: "gamepadRelease", id: 2 });
+    const old = socket();
+    const sent = old.sent.length;
+    old.drop();
+    expect(link.sendGamepad(1, moving)).toBe(false);
+    link.releaseGamepad(1);
+    expect(old.sent).toHaveLength(sent);
+  });
+
+  it("skips a frame while others are waiting, but never a zero or a release", () => {
+    socket().open();
+    socket().say(hello(["gamepad"]));
+    socket().bufferedAmount = 500;
+    expect(link.sendGamepad(1, moving)).toBe(true);
+    socket().bufferedAmount = 10_000;
+    expect(link.sendGamepad(1, moving)).toBe(false);
+    expect(link.sendGamepad(1, still)).toBe(true);
+    link.releaseGamepad(1);
+    expect(types().slice(-3)).toEqual(["gamepad", "gamepad", "gamepadRelease"]);
+  });
+
+  it("still gives up on a silent robot while gamepad frames go out", () => {
+    socket().open();
+    socket().say(hello(["gamepad"]));
+    for (let i = 0; i < 7; i++) {
+      link.sendGamepad(1, moving);
+      tick(1000);
+    }
+    expect(link.state).not.toBe("live");
   });
 });
 

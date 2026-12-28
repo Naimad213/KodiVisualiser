@@ -158,6 +158,8 @@ On a Control Hub:
 - [ ] An edit changes how a running OpMode behaves
 - [ ] The robot's pose follows the real robot
 - [ ] A KodiPursuit run on the robot matches the simulated run closely enough to plan with
+- [ ] A controller in the browser drives a linear OpMode and an iterative one
+- [ ] The wheels stop within half a second when Wi-Fi drops while a stick is held
 - [ ] `setEnabled(false)` stops the page and the server, also after a restart
 
 After publishing to GitHub Pages:

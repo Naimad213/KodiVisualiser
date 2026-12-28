@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { CirclePlay, CircleStop, Cpu, Play } from "@lucide/svelte";
-  import type { OpModeEntry } from "../protocol/messages";
+  import { CirclePlay, CircleStop, Cpu, Gamepad2, Play } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import type { GamepadId, OpModeEntry } from "../protocol/messages";
   import { useApp } from "./app.svelte";
 
-  const link = useApp().link;
+  const { link, gamepad } = useApp();
 
   const flavors = [
     ["AUTONOMOUS", "Autonomous"],
@@ -18,6 +19,15 @@
   $effect(() => {
     // A name the robot no longer lists cannot be initialised.
     if (picked && !link.opModes.some((o) => o.name === picked)) picked = "";
+  });
+
+  const canDrive = $derived(link.state === "live" && link.hasOpModes && link.hasGamepad);
+  const driving = $derived(gamepad.state !== "off");
+  /** The robot's gamepad to drive the next time it is turned on. */
+  let wanted = $state<GamepadId>(1);
+  $effect(() => {
+    // Looking for controllers changes what this effect would otherwise depend on.
+    if (canDrive) return untrack(() => gamepad.watch());
   });
 
   const status = $derived(link.opMode.status);
@@ -75,6 +85,45 @@
     {:else if link.opModeBusy}
       <p class="hint" role="status">Waiting for the robot...</p>
     {/if}
+
+    {#if canDrive}
+      <div class="pad" role="group" aria-label="Browser gamepad">
+        <button
+          class="btn"
+          aria-pressed={driving}
+          onclick={() => (driving ? gamepad.turnOff() : gamepad.turnOn(wanted))}
+        >
+          <Gamepad2 size={16} aria-hidden="true" /> Use controller
+        </button>
+        <!-- Both choices wait until it is off, so no key press can move them while driving. -->
+        <label>
+          <span class="visually-hidden">Drive as</span>
+          <select bind:value={wanted} disabled={driving}>
+            <option value={1}>Gamepad 1</option>
+            <option value={2}>Gamepad 2</option>
+          </select>
+        </label>
+        {#if gamepad.pads.length > 1}
+          <label class="named">
+            <span class="visually-hidden">Controller</span>
+            <select
+              class="which"
+              value={gamepad.chosen?.index}
+              disabled={driving}
+              onchange={(e) => gamepad.choose(Number(e.currentTarget.value))}
+            >
+              {#each gamepad.pads as p (p.index)}
+                <option value={p.index}>{p.index + 1}: {p.name}</option>
+              {/each}
+            </select>
+          </label>
+        {:else if gamepad.chosen}
+          <span class="named which" title={gamepad.chosen.name}>{gamepad.chosen.name}</span>
+        {/if}
+        <span class="only">Pit and bench only</span>
+        <p class="says" class:moving={gamepad.state === "on"} role="status">{gamepad.message}</p>
+      </div>
+    {/if}
   </section>
 {/if}
 
@@ -110,6 +159,61 @@
     background: var(--live);
     border-color: var(--live-ink);
     color: var(--on-lime);
+  }
+
+  .pad {
+    display: flex;
+    flex: 1 1 44rem;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    min-width: 0;
+  }
+
+  /* The shared hover color would hide that it is on, right where it was clicked. */
+  .pad .btn[aria-pressed="true"]:hover {
+    background: var(--lime);
+    border-color: var(--live-ink);
+  }
+
+  .named {
+    min-width: 5rem;
+  }
+
+  .which {
+    display: block;
+    width: 100%;
+    max-width: 13rem;
+    overflow: hidden;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .only {
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* Wide enough for two lines at 1024 px, so the bar keeps its height as the words change. */
+  .says {
+    flex: 1 0 13rem;
+    font-size: 0.87rem;
+    line-height: 1.2;
+  }
+
+  @media (max-width: 760px) {
+    .pad {
+      flex-wrap: wrap;
+    }
+  }
+
+  .says.moving {
+    color: var(--live-ink);
+    font-weight: 700;
   }
 
   .problem {

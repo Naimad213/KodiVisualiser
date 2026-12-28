@@ -100,6 +100,35 @@ Not in this version: curved paths, other seasons' fields, other path followers
 and obstacle checks. OnBot Java classes are not supported, and
 the layout needs a laptop or tablet.
 
+## Drive with a controller from the browser
+
+A game controller on your computer can stand in for gamepad 1 or 2 of the OpMode,
+in the pit and on the bench. It does not replace the Driver Station or its stop
+button, so keep the Driver Station within reach, and it is not for matches.
+
+1. Lift the robot so its wheels are off the ground until you know what the sticks do.
+2. Pair the controller with the computer by Bluetooth, or plug it in, and press a
+   button on it. Browsers hide a controller until then.
+3. Next to the OpMode buttons choose Gamepad 1 or 2 and press **Use controller**.
+   You turn it on each time; the app never does it by itself.
+4. Let go of the sticks and buttons once. Nothing moves before that, and the app
+   asks for it again whenever an OpMode is initialized, started or stopped.
+
+The app turns itself off when its window loses focus, when the controller
+disconnects or when the connection ends. The robot also sets the gamepad to zero
+when it hears nothing from the browser for about 0.3 seconds. What neither can see:
+
+* A toggle your robot code remembers, such as an intake that one press turns on,
+  keeps running until you press Stop.
+* When a Bluetooth controller loses power or goes out of range, the computer can take
+  a few seconds to notice, and a stick held at that moment counts as still held.
+
+Unplug the gamepads at the Driver Station first. One that is active there wins on its
+own number, and one on the other number makes the browser's drop to zero briefly.
+
+If the app says the browser does not let it read controllers, use Chrome or Edge.
+The robot serves the app over plain `http`, where Firefox turns controllers off.
+
 ## Before a match
 
 Anyone on the robot's Wi-Fi can open the app and change values, as with FTC
