@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, Bot, CircleAlert, CircleCheck, Plus, Trash2 } from "@lucide/svelte";
   import { FIELD_SIZE } from "../lib/config/defaults";
   import { missing, type DriveModel, type PursuitParams } from "../pursuit/params";
   import { useApp } from "./app.svelte";
@@ -14,6 +14,17 @@
   const pursuit = $derived(project.doc.pursuit);
   const drive = $derived(project.doc.drive);
   const onField = { min: 0, max: FIELD_SIZE };
+
+  let chosenPath = $state("");
+  /** The robot's path to use: the chosen one while the robot still sends it. */
+  const robotPath = $derived(
+    app.link.paths.find((path) => path.id === chosenPath) ?? app.link.paths.at(0),
+  );
+  let robotPathProblem = $state<string | null>(null);
+
+  function takeRobotPath() {
+    if (robotPath) robotPathProblem = app.useRobotPath(robotPath);
+  }
 
   /** How the simulated run ended, in words. */
   const result = $derived.by(() => {
@@ -78,6 +89,34 @@
       <Plus size={15} aria-hidden="true" /> Add waypoint
     </button>
   </header>
+  {#if robotPath}
+    <div class="robot">
+      {#if app.link.paths.length > 1}
+        <label>
+          <span>Robot path</span>
+          <select
+            value={robotPath.id}
+            onchange={(e) => {
+              chosenPath = e.currentTarget.value;
+              robotPathProblem = null;
+            }}
+          >
+            {#each app.link.paths as path (path.id)}
+              <option value={path.id}>{path.id}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+      <button class="btn" onclick={takeRobotPath} title="Replaces the waypoints. Undo brings them back.">
+        <Bot size={15} aria-hidden="true" /> Use robot path
+      </button>
+    </div>
+    {#if robotPathProblem}
+      <p class="problem" role="alert">
+        <CircleAlert size={15} aria-hidden="true" /> {robotPathProblem}
+      </p>
+    {/if}
+  {/if}
   {#if waypoints.length > 0}
     <ol class="list">
       {#each waypoints as waypoint, index (index)}
@@ -173,6 +212,44 @@
 
   .result.bad {
     color: var(--bad);
+  }
+
+  .robot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+
+  /* A row of its own: beside the button the names have no room. */
+  .robot label {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .robot select {
+    flex: 1;
+  }
+
+  .robot .btn {
+    flex: none;
+  }
+
+  .problem {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--bad);
+    font-weight: 650;
+  }
+
+  .problem > :global(svg) {
+    flex: none;
   }
 
   .grid {

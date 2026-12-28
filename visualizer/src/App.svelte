@@ -15,12 +15,8 @@
     return () => app.link.disconnect();
   });
 
-  function typing(target: EventTarget | null): boolean {
-    return (
-      target instanceof HTMLElement &&
-      target.closest("input, select, textarea, button, dialog") !== null
-    );
-  }
+  const inside = (target: EventTarget | null, selector: string) =>
+    target instanceof HTMLElement && target.closest(selector) !== null;
 
   function shortcut(event: KeyboardEvent) {
     const command = event.ctrlKey || event.metaKey;
@@ -30,14 +26,15 @@
       app.save();
       return;
     }
-    if (typing(event.target)) return;
+    // These have an undo of their own; a focused button, such as Import, has not.
+    if (inside(event.target, "input, select, textarea, dialog")) return;
     if (command && (key === "y" || (key === "z" && event.shiftKey))) {
       event.preventDefault();
       app.project.redo();
     } else if (command && key === "z") {
       event.preventDefault();
       app.project.undo();
-    } else if (key === " ") {
+    } else if (key === " " && !inside(event.target, "button, summary")) {
       event.preventDefault();
       app.playback.toggle();
     }

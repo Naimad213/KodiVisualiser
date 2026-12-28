@@ -104,8 +104,8 @@ function figures<T extends object>(defaults: Readonly<T>, raw: unknown): T {
   return out as T;
 }
 
-const MAX_FILE_BYTES = 512 * 1024;
-const MAX_WAYPOINTS = 500;
+export const MAX_FILE_BYTES = 512 * 1024;
+export const MAX_WAYPOINTS = 500;
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function sanitizeJson(_key: string, value: unknown): unknown {

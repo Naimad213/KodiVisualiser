@@ -1,14 +1,16 @@
 <script lang="ts">
-  import { Code, FolderOpen, Monitor, Moon, Redo2, Save, Sun, Undo2 } from "@lucide/svelte";
+  import { Code, FileInput, FolderOpen, Monitor, Moon, Redo2, Save, Sun, Undo2 } from "@lucide/svelte";
   import wordmark from "../brand/kodikas-wordmark.svg";
   import { useApp } from "./app.svelte";
   import ConnectionBlock from "./ConnectionBlock.svelte";
   import ExportDialog from "./ExportDialog.svelte";
+  import ImportDialog from "./ImportDialog.svelte";
   import { nextMode, theme } from "./theme.svelte";
 
   const app = useApp();
   let picker: HTMLInputElement;
   let exporting = $state(false);
+  let importing = $state(false);
 
   function chosen() {
     const file = picker.files?.[0];
@@ -42,6 +44,9 @@
     <button class="btn" onclick={() => app.save()}>
       <Save size={16} aria-hidden="true" /> Save
     </button>
+    <button class="btn" onclick={() => (importing = true)}>
+      <FileInput size={16} aria-hidden="true" /> Import
+    </button>
     <button class="btn" onclick={() => (exporting = true)}>
       <Code size={16} aria-hidden="true" /> Export
     </button>
@@ -71,6 +76,10 @@
 
   <ConnectionBlock />
 </header>
+
+{#if importing}
+  <ImportDialog onclose={() => (importing = false)} />
+{/if}
 
 {#if exporting}
   <ExportDialog onclose={() => (exporting = false)} />

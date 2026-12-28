@@ -6,6 +6,7 @@ import type { BasePoint } from "../lib/types";
 import { clampFieldCoordinate } from "../lib/utils/math";
 import { connectsOnLoad, defaultAddress, socketUrl } from "../live/address";
 import { RobotConnection } from "../live/connection.svelte";
+import type { ImportedPath } from "../planner/importJava";
 import { mirrorPath, type MirrorAxis } from "../planner/mirror";
 import {
   createDefaultPath,
@@ -19,6 +20,8 @@ import {
   type StartPose,
   type Waypoint,
 } from "../planner/model";
+import { pathFromRobot } from "../planner/robotPath";
+import type { RobotPath } from "../protocol/messages";
 import { TUNED, type DriveModel, type PursuitParams } from "../pursuit/params";
 import { STEP_SECONDS, simulate, type Run } from "../pursuit/sim";
 import type { Kind } from "../tuning/advice";
@@ -223,6 +226,21 @@ export class AppState {
     this.project.apply((doc) => ({ ...doc, waypoints: test.waypoints.map((w) => ({ ...w })) }));
     this.#selected = 0;
     this.kind = "AUTO";
+  }
+
+  /** Replace the waypoints, and the start if the code has one, with imported ones. One undo step. */
+  importPath({ start, waypoints }: Pick<ImportedPath, "start" | "waypoints">): void {
+    this.playback.reset();
+    this.project.apply((doc) => ({ ...doc, start: { ...doc.start, ...start }, waypoints }));
+    this.#selected = 0;
+  }
+
+  /** Replace the plan's path with one the robot sent. Returns why it could not, or null. */
+  useRobotPath(path: RobotPath): string | null {
+    const result = pathFromRobot(path.points, this.project.doc.start);
+    if ("error" in result) return result.error;
+    this.importPath(result);
+    return null;
   }
 
   /** Take the robot's pursuit values into the plan. */
