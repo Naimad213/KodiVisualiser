@@ -1,0 +1,95 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.naimad213",
+    "module": "kodivisualizer-core",
+    "version": "2.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.1.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "kodivisualizer-core-2.1.0.jar",
+          "url": "kodivisualizer-core-2.1.0.jar",
+          "size": 82087,
+          "sha512": "d0e70320bf4a71cfbe398e84e08124fa56e75c16c9b56dedbedc48b0a6d27d86b87cf0ad6c26baebeae03d279418045d4a24e37ce74487ac94abd618597ee8b4",
+          "sha256": "4915ba50cdbb5c37133f6aaf96496a8de1ba13ebc5cb3298ba92becd68698b60",
+          "sha1": "3ae6abcffb7646aa5b2b1a15ba772b243f5a5956",
+          "md5": "c9d79526e81484d303a8e7162c255c08"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.nanohttpd",
+          "module": "nanohttpd-websocket",
+          "version": {
+            "requires": "2.3.1"
+          },
+          "excludes": [
+            {
+              "group": "org.nanohttpd",
+              "module": "nanohttpd"
+            }
+          ]
+        }
+      ],
+      "files": [
+        {
+          "name": "kodivisualizer-core-2.1.0.jar",
+          "url": "kodivisualizer-core-2.1.0.jar",
+          "size": 82087,
+          "sha512": "d0e70320bf4a71cfbe398e84e08124fa56e75c16c9b56dedbedc48b0a6d27d86b87cf0ad6c26baebeae03d279418045d4a24e37ce74487ac94abd618597ee8b4",
+          "sha256": "4915ba50cdbb5c37133f6aaf96496a8de1ba13ebc5cb3298ba92becd68698b60",
+          "sha1": "3ae6abcffb7646aa5b2b1a15ba772b243f5a5956",
+          "md5": "c9d79526e81484d303a8e7162c255c08"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "kodivisualizer-core-2.1.0-sources.jar",
+          "url": "kodivisualizer-core-2.1.0-sources.jar",
+          "size": 35639,
+          "sha512": "219d8fb049645434d21ea744c65816cb87c1e3a2b494cedd2e3baf483208964c880a098c209a728bd041aa25e1fbfeb7ac3e29f4b85eac4265ba5859fd2f0157",
+          "sha256": "8c61e167ba82feb761eb7b23040e26026ab34832bff775f786051561def81171",
+          "sha1": "3f2dad948883b25fadb117773638934dea70663f",
+          "md5": "1601ef3e86d66c8db7eb266a3da382b5"
+        }
+      ]
+    }
+  ]
+}
