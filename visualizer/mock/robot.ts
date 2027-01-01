@@ -1,7 +1,8 @@
 /**
  * A pretend robot on the BIOBUZZ field, driven by the ported KodiPursuit
  * follower. Editing the KodiConfig or Drive values changes how it moves, so the
- * app can be tried without a Control Hub.
+ * app can be tried without a Control Hub. As on the robot, KodiConfig is 0 until
+ * an OpMode is initialised, which runs the team's setConstants().
  */
 import { fromField, toField, toPoints, type StartPose } from "../src/planner/model";
 import { DEFAULT_DRIVE, TUNED, missing, type PursuitParams } from "../src/pursuit/params";
@@ -63,11 +64,15 @@ interface Definition {
   max?: number;
 }
 
-/** The OpModes the pretend robot offers. The autonomous one drives its route, Drive follows gamepad 1. */
+/**
+ * The OpModes the pretend robot offers. The autonomous one drives its route, Drive follows gamepad 1,
+ * and the last one is the SDK's own, which runs nothing of the team's code.
+ */
 const OPMODES: OpModeEntry[] = [
   { name: "Auto Pursuit", group: "Kodi", flavor: "AUTONOMOUS" },
   { name: "Drive", group: "Kodi", flavor: "TELEOP" },
   { name: "Pursuit Tuner", group: "Kodi", flavor: "TELEOP" },
+  { name: "Test Gamepad", group: "$$$$$$$", flavor: "UTILITY" },
 ];
 const AUTO = "Auto Pursuit";
 const TELEOP = "Drive";
@@ -96,8 +101,7 @@ export class MockRobot {
   #sim!: Simulation;
   #last: Sample | null = null;
   #pathsDirty = true;
-  /** Like a robot that is already running its autonomous, so the field is alive on start. */
-  #active: ActiveOpMode = { name: AUTO, status: "RUNNING" };
+  #active: ActiveOpMode = { name: null, status: "STOPPED" };
   #opModesChanged = false;
   #gamepads: Record<GamepadId, GamepadValues> = { 1: AT_REST, 2: AT_REST };
   /** A noisy speed sensor and the robot's filter over it, for the tuning charts. */
@@ -112,7 +116,7 @@ export class MockRobot {
       field(DRIVE, "turnSpeed", "double", DEFAULT_DRIVE.turnSpeed),
       field(DRIVE, "kStatic", "float", 0.08),
       field(DRIVE, "lapCount", "int", 0, { min: 0, max: 1000000 }),
-      ...Object.entries(TUNED).map(([name, value]) => field(TUNING, name, "double", value)),
+      ...Object.keys(TUNED).map((name) => field(TUNING, name, "double", 0)),
     ]) {
       this.#fields.set(idOf(definition), definition);
     }
@@ -210,11 +214,11 @@ export class MockRobot {
     });
     const { status } = this.#active;
     if (message.action === "init") {
-      if (!OPMODES.some((o) => o.name === message.name)) {
-        return refuse("unknown_opmode", "No OpMode has that name.");
-      }
+      const entry = OPMODES.find((o) => o.name === message.name);
+      if (!entry) return refuse("unknown_opmode", "No OpMode has that name.");
       if (status !== "STOPPED") return refuse("bad_state", "Stop the running OpMode first.");
       this.#active = { name: message.name, status: "INIT" };
+      if (entry.flavor !== "UTILITY") this.#setConstants();
       if (message.name === AUTO) this.#restart();
     } else if (message.action === "start") {
       if (status !== "INIT") return refuse("bad_state", "Initialize an OpMode first.");
@@ -226,6 +230,11 @@ export class MockRobot {
     this.#gamepads = { 1: AT_REST, 2: AT_REST };
     this.#opModesChanged = true;
     return { ...head, ok: true };
+  }
+
+  /** What the team typed in its code. Like there, it replaces what was edited live. */
+  #setConstants(): void {
+    for (const [name, value] of Object.entries(TUNED)) this.#fields.get(`${TUNING}/${name}`)!.value = value;
   }
 
   /** Give the OpMode these values. False if there is none to receive them. */

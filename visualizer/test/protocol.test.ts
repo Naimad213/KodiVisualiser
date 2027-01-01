@@ -43,6 +43,33 @@ describe("fixtures", () => {
     ({ frame }) => expect(parseServerMessage(frame).ok).toBe(false),
   );
 
+  const opModes = (...entries: unknown[]) =>
+    parseServerMessage(JSON.stringify({ type: "opModes", opModes: entries, active: { name: null, status: "STOPPED" } }));
+
+  it("leaves out an OpMode of a kind it does not know and keeps the rest", () => {
+    const drive = { name: "Drive", group: "", flavor: "TELEOP" };
+    expect(opModes({ name: "a", group: "", flavor: "SYSTEM" }, drive)).toMatchObject({
+      ok: true,
+      message: { opModes: [drive] },
+    });
+    expect(opModes(drive, { group: "", flavor: "SYSTEM" })).toMatchObject({
+      ok: false,
+      type: "opModes",
+      error: "opModes[1].name must be a string",
+    });
+  });
+
+  it("takes the list of a robot with SDK 12, which has two OpModes of its own", () => {
+    const list = [
+      { name: "AutoIntake", group: "$$$$$$$", flavor: "TELEOP" },
+      { name: "Test Gamepad", group: "$$$$$$$", flavor: "UTILITY" },
+      { name: "Test Hardware", group: "$$$$$$$", flavor: "UTILITY" },
+      { name: "Kodi TeleOp", group: "Kodi", flavor: "TELEOP" },
+      { name: "Kodi Tuner", group: "Kodi", flavor: "TELEOP" },
+    ];
+    expect(opModes(...list)).toMatchObject({ ok: true, message: { opModes: list } });
+  });
+
   it("clamps sticks and triggers", () => {
     const text =
       '{"type":"gamepad","id":2,"t":-3.5,"lx":-7,"ly":1.01,"rx":1e300,"ry":-1,"lt":-0.5,"rt":2,"buttons":32767}';

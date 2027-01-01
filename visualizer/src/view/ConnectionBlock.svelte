@@ -1,5 +1,10 @@
+<!--
+MOD LOG
+- 2027-01-01 | pre-release | pre-release | problem: a box of its own with a close button, so it can stay in view on a narrow screen.
+- 2027-01-01 | pre-release | pre-release | .problem, .state.mismatch: fixed to the bottom up to 880 px, readable close button and dark "Wrong version".
+-->
 <script lang="ts">
-  import { CircleAlert, CircleCheck, CircleOff, LoaderCircle } from "@lucide/svelte";
+  import { CircleAlert, CircleCheck, CircleOff, LoaderCircle, X } from "@lucide/svelte";
   import { useApp } from "./app.svelte";
 
   const app = useApp();
@@ -18,6 +23,14 @@
   function submit(event: SubmitEvent) {
     event.preventDefault();
     app.connect();
+  }
+
+  let address: HTMLInputElement;
+
+  function closeProblem() {
+    link.problem = null;
+    // The close button goes away, so the focus needs a place.
+    address.focus({ preventScroll: true });
   }
 </script>
 
@@ -39,7 +52,7 @@
   </div>
   <label>
     <span class="visually-hidden">Robot address</span>
-    <input bind:value={app.address} spellcheck="false" autocomplete="off" />
+    <input bind:this={address} bind:value={app.address} spellcheck="false" autocomplete="off" />
   </label>
   {#if link.state === "off" || link.state === "mismatch"}
     <button class="btn primary">Connect</button>
@@ -47,7 +60,12 @@
     <button type="button" class="btn" onclick={() => link.disconnect()}>Disconnect</button>
   {/if}
   {#if link.problem}
-    <p class="problem" role="alert">{link.problem}</p>
+    <div class="problem">
+      <p role="alert">{link.problem}</p>
+      <button type="button" class="btn icon quiet" onclick={closeProblem} aria-label="Close this message">
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
   {/if}
 </form>
 
@@ -94,6 +112,7 @@
 
   .state.mismatch {
     background: var(--bad);
+    color: var(--on-accent);
   }
 
   .latency {
@@ -119,12 +138,55 @@
 
   /* White on the brand magenta is too faint for small text, so it gets a card. */
   .problem {
-    margin-left: auto;
-    padding: 0.15rem 0.5rem;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 0;
+    max-width: 40rem;
+    padding-left: 0.6rem;
     border-radius: var(--radius);
     background: var(--bad-soft);
     color: var(--bad);
     font-size: 0.87rem;
     font-weight: 700;
+  }
+
+  /* One line of text is as tall as the button next to it. */
+  .problem p {
+    flex: 1;
+    min-width: 0;
+    padding-block: calc((var(--control) - 1.45em) / 2);
+    overflow-wrap: anywhere;
+  }
+
+  /* The bar's own button colours are for magenta. */
+  .problem .btn {
+    flex: none;
+    background: transparent;
+    color: inherit;
+  }
+
+  .problem .btn:hover:not(:disabled),
+  .problem .btn:active:not(:disabled) {
+    background: var(--bad);
+    color: var(--on-accent);
+  }
+
+  .problem .btn:focus-visible {
+    outline-color: var(--ink);
+    outline-offset: -2px;
+  }
+
+  /* The page scrolls here, so the top bar may be out of view. */
+  @media (max-width: 880px) {
+    .problem {
+      position: fixed;
+      right: 0.75rem;
+      bottom: max(0.75rem, env(safe-area-inset-bottom));
+      left: 0.75rem;
+      z-index: 2;
+      max-width: none;
+      border: 1px solid var(--bad);
+    }
   }
 </style>

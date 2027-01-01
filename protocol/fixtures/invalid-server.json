@@ -36,8 +36,12 @@
     "frame": "{\"type\":\"opModes\",\"opModes\":[],\"active\":{\"name\":null,\"status\":\"PAUSED\"}}"
   },
   {
-    "name": "opModes with an unknown flavor",
-    "frame": "{\"type\":\"opModes\",\"opModes\":[{\"name\":\"a\",\"group\":\"\",\"flavor\":\"SYSTEM\"}],\"active\":{\"name\":null,\"status\":\"STOPPED\"}}"
+    "name": "opModes with a numeric flavor",
+    "frame": "{\"type\":\"opModes\",\"opModes\":[{\"name\":\"a\",\"group\":\"\",\"flavor\":1}],\"active\":{\"name\":null,\"status\":\"STOPPED\"}}"
+  },
+  {
+    "name": "opModes with an entry without a name",
+    "frame": "{\"type\":\"opModes\",\"opModes\":[{\"group\":\"\",\"flavor\":\"SYSTEM\"}],\"active\":{\"name\":null,\"status\":\"STOPPED\"}}"
   },
   {
     "name": "opModes without active",

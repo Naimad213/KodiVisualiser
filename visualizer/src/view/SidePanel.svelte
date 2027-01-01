@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2027-01-01 | pre-release | pre-release | tabpanel: can take the focus when the control that had it goes away.
+- 2027-01-01 | pre-release | pre-release | .body: focus ring inside, so it is not clipped.
+-->
 <script lang="ts">
   import ConfigTab from "./ConfigTab.svelte";
   import GeometryTab from "./GeometryTab.svelte";
@@ -38,7 +43,7 @@
     {/each}
   </div>
 
-  <div class="body" role="tabpanel" id="panel-{active}" aria-labelledby="tab-{active}">
+  <div class="body" role="tabpanel" tabindex="-1" id="panel-{active}" aria-labelledby="tab-{active}">
     {#if active === "Path"}
       <PathTab />
     {:else if active === "Geometry"}
@@ -55,6 +60,7 @@
 
 <style>
   .panel {
+    position: relative;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -111,5 +117,21 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* Its focus ring, inside so the window does not clip it, and above the search field that sticks to the top. */
+  .body:focus-visible {
+    outline: none;
+  }
+
+  .panel:has(> .body:focus-visible)::after {
+    content: "";
+    position: absolute;
+    /* Below the tabs and their border. */
+    inset: calc(2.6rem + 1px) 0 0;
+    z-index: 2;
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+    pointer-events: none;
   }
 </style>

@@ -1,13 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { javaLines } from "../src/live/changes";
+import { setConstantsJava } from "../src/live/changes";
 import {
   MAX_EDITS,
   MAX_ROBOTS,
+  currentValues,
+  loadSaved,
+  loadedAgain,
+  setConstantsRan,
   loadSavedEdits,
   planReapply,
-  savedChanges,
   storeSavedEdits,
   withConfirmed,
+  withRobotValues,
+  withSeen,
   type SavedEdit,
 } from "../src/live/savedEdits";
 import type { ConfigField, ConfigGroup, WireValue } from "../src/protocol/messages";
@@ -91,6 +96,198 @@ describe("recording a confirmed edit", () => {
     expect(edits).toHaveLength(MAX_EDITS);
     expect(edits[0].id).toBe("a.Drive/v1");
   });
+
+  it("takes over a row of the robot's own, without its first value", () => {
+    const own = edit("kP", { first: 0, value: 1, byRobot: true });
+    expect(withConfirmed([own], group, kP, 1, 2, 5)).toEqual([edit("kP", { savedAt: 5 })]);
+  });
+
+  it("drops the robot's own rows before the user's past the limit", () => {
+    const own = [0, 1].map((i) => edit(`r${i}`, { byRobot: true }));
+    const user = Array.from({ length: MAX_EDITS - 1 }, (_, i) => edit(`v${i}`));
+    const edits = withConfirmed([...user, ...own], group, kP, 1, 2, 5);
+    expect(edits).toHaveLength(MAX_EDITS);
+    expect(edits.some((e) => e.byRobot)).toBe(false);
+    expect(edits[0].id).toBe("a.Drive/v0");
+
+    storeSavedEdits(ROBOT, [...user, ...own]);
+    const kept = loadSavedEdits(ROBOT);
+    expect(kept.filter((e) => e.byRobot).map((e) => e.id)).toEqual(["a.Drive/r1"]);
+    expect(kept).toHaveLength(MAX_EDITS);
+  });
+});
+
+describe("the rows of the card", () => {
+  const map = (values: Record<string, WireValue>) =>
+    new Map(Object.entries(values).map(([name, value]) => [`a.Drive/${name}`, value]));
+  const rows = (
+    saved: SavedEdit[],
+    fields: ConfigField[],
+    initial: Record<string, WireValue>,
+    values: Record<string, WireValue>,
+    /** Fields the robot changed since it sent its list. */
+    ...moved: string[]
+  ) =>
+    currentValues(
+      saved, fields.length > 0 ? [drive(...fields)] : [], map(initial), map(values), new Set(moved.map((name) => `a.Drive/${name}`)),
+    ).map((row) => [
+      row.path.join("/"), row.first, row.value, row.byRobot ?? false,
+    ]);
+
+  it("holds the saved value of a user edit, whatever the robot has now", () => {
+    const saved = [edit("kP")];
+    for (const now of [0, 1, 2, 7]) {
+      expect(rows(saved, [field("kP")], { kP: 1 }, { kP: now })).toEqual([["kP", 1, 2, false]]);
+    }
+    expect(rows(saved, [], {}, {})).toEqual([["kP", 1, 2, false]]);
+  });
+
+  it("holds the live value of what the robot changed itself", () => {
+    expect(rows([], [field("kP"), field("kI")], { kP: 1, kI: 1 }, { kP: 1, kI: 3 })).toEqual([["kI", 1, 3, true]]);
+    // The saved row knows the first value better than a page that was reloaded since.
+    const saved = [edit("kP", { first: 0, byRobot: true })];
+    expect(rows(saved, [field("kP")], { kP: 3 }, { kP: 3 })).toEqual([["kP", 0, 3, true]]);
+  });
+
+  it("holds the saved value when the live one is not known, or came back at the first with a new list", () => {
+    const saved = [edit("kP", { first: 0, byRobot: true })];
+    const want = [["kP", 0, 2, true]];
+    expect(rows(saved, [], {}, {})).toEqual(want);
+    expect(rows(saved, [field("kP")], {}, {})).toEqual(want);
+    expect(rows(saved, [field("kP")], { kP: 0 }, { kP: 0 })).toEqual(want);
+  });
+
+  it("has no row once the robot itself went back to the first value", () => {
+    const saved = [edit("kP", { first: 0, byRobot: true })];
+    expect(rows(saved, [field("kP")], { kP: 0 }, { kP: 0 }, "kP")).toEqual([]);
+    const text = { type: "string", value: null } as const;
+    const name = edit("name", { type: "string", first: null, value: "y", byRobot: true });
+    expect(rows([name], [field("name", text)], {}, { name: null }, "name")).toEqual([]);
+    expect(rows([edit("kP")], [field("kP")], { kP: 1 }, { kP: 1 }, "kP")).toEqual([["kP", 1, 2, false]]);
+  });
+
+  it("has no row for null, unless that is where a saved row started", () => {
+    const text = { type: "string", value: null } as const;
+    expect(rows([], [field("name", text)], { name: "x" }, { name: null })).toEqual([]);
+    const saved = (first: WireValue) => [edit("name", { type: "string", first, value: "y", byRobot: true })];
+    expect(rows(saved("x"), [field("name", text)], {}, { name: null })).toEqual([]);
+    expect(rows(saved(null), [field("name", text)], {}, { name: null })).toEqual([["name", null, "y", true]]);
+  });
+
+  it("drops a row of the robot's own when the field has another type now", () => {
+    const saved = [edit("kP", { type: "string", first: "x", value: "y", byRobot: true })];
+    expect(rows(saved, [field("kP")], { kP: 1 }, { kP: 1 })).toEqual([]);
+    expect(rows(saved, [field("kP")], { kP: 1 }, { kP: 4 })).toEqual([["kP", 1, 4, true]]);
+  });
+
+  it("lists them as the Config tab does, then what the robot does not list, sorted", () => {
+    const saved = [edit("z/10"), edit("z/2", { byRobot: true }), edit("kA"), edit("kP")];
+    const fields = [field("kP"), field("kI"), field("kA")];
+    const list = rows(saved, fields, { kP: 1, kI: 1, kA: 1 }, { kP: 1, kI: 5, kA: 1 });
+    expect(list.map(([name]) => name)).toEqual(["kP", "kI", "kA", "z/2", "z/10"]);
+  });
+
+  it("takes a KodiConfig value of 0 for one that is not set, as after a restart", () => {
+    const id = "x.KodiConfig/hV";
+    const kodi: ConfigGroup = { id: "x.KodiConfig", name: "KodiConfig", fields: [{ id, path: ["hV"], type: "double", value: 0 }] };
+    const now = (saved: SavedEdit[], first: number, value: number) =>
+      currentValues(saved, [kodi], new Map([[id, first]]), new Map([[id, value]])).map((row) => row.value);
+    // The app connected after setConstants() ran, then the robot restarted.
+    expect(now([], 0.7, 0)).toEqual([]);
+    const saved = edit("hV", { id, groupId: kodi.id, groupName: kodi.name, first: 0.7, value: 0.9, byRobot: true });
+    expect(now([saved], 0.7, 0)).toEqual([0.9]);
+    // A 0 the robot changed to is a value like any other.
+    expect(currentValues([saved], [kodi], new Map(), new Map([[id, 0]]), new Set([id])).map((row) => row.value)).toEqual([0]);
+    // The user may still set 0.
+    expect(now([{ ...saved, value: 0, byRobot: undefined }], 0.7, 0)).toEqual([0]);
+  });
+
+  it("keeps the numbers in the Java when the robot restarts", () => {
+    const id = "x.KodiConfig/toleranceR";
+    const kodi: ConfigGroup = { id: "x.KodiConfig", name: "KodiConfig", fields: [{ id, path: ["toleranceR"], type: "double", value: 0 }] };
+    const zero = new Map([[id, 0]]);
+    const saved = withRobotValues([], [kodi], zero, new Map([[id, 3]]), 5);
+    expect(setConstantsJava(currentValues(saved, [kodi], zero, zero), zero)).toContain("KodiConfig.applyTolerance(0, 3, 0, 0);");
+  });
+});
+
+describe("the numbers seen", () => {
+  const kodi = (...names: string[]): ConfigGroup => ({
+    id: "x.KodiConfig",
+    name: "KodiConfig",
+    fields: names.map((name) => ({ id: `x.KodiConfig/${name}`, path: name.split("/"), type: "double", value: 0 })),
+  });
+  const values = (hV: WireValue) =>
+    new Map<string, WireValue>([["x.KodiConfig/hV", hV], ["x.KodiConfig/timeoutSec", 10], ["a.Drive/hV", 9]]);
+
+  it("holds the last number of each argument of the two calls once setConstants() has run", () => {
+    const groups = [kodi("hV", "timeoutSec", "targetT"), drive(field("hV"))];
+    const ran = new Set(["x.KodiConfig"]);
+    const seen = withSeen({}, groups, values(0.7), ran);
+    expect(seen).toEqual({ "x.KodiConfig/hV": 0.7 });
+    for (const now of [null, "NaN", 0.7]) expect(withSeen(seen, groups, values(now), ran)).toBe(seen);
+    expect(withSeen(seen, groups, values(0.8), ran)).toEqual({ "x.KodiConfig/hV": 0.8 });
+    expect(withSeen(seen, groups, values(0), ran)).toEqual({ "x.KodiConfig/hV": 0 });
+    for (const now of [0, 0.8]) expect(withSeen(seen, groups, values(now), new Set())).toBe(seen);
+  });
+
+  it("knows that setConstants() has run by two arguments that got a number", () => {
+    const group = kodi("hV", "hA", "targetT", "timeoutSec");
+    const at = (hV: number, hA: number, targetT: number, timeoutSec = 0) =>
+      new Map(Object.entries({ hV, hA, targetT, timeoutSec }).map(([name, value]) => [`x.KodiConfig/${name}`, value]));
+    const ran = (before: Map<string, number>, now: Map<string, number>, edits: SavedEdit[] = []) =>
+      setConstantsRan(group, before, now, edits);
+    expect(ran(at(0, 0, 0), at(0.7, 0, 1.5))).toBe(true);
+    expect(ran(new Map(), at(0.7, 0, 1.5))).toBe(true);
+    expect(ran(at(0, 0, 0), at(0.7, 0, 0, 10))).toBe(false);
+    expect(ran(at(0.7, 0, 0), at(0.8, 0, 1.5))).toBe(false);
+    // Two edits of the user's are not setConstants().
+    const own = (name: string, value: number) =>
+      edit(name, { id: `x.KodiConfig/${name}`, groupId: group.id, first: 0, value });
+    expect(ran(new Map(), at(0.7, 0, 1.5), [own("hV", 0.7)])).toBe(false);
+    expect(ran(new Map(), at(0.7, 0, 1.5), [own("hV", 0.9)])).toBe(true);
+    expect(ran(new Map(), at(0.7, 0, 1.5), [{ ...own("hV", 0.7), byRobot: true }])).toBe(true);
+    expect(setConstantsRan(drive(field("hV"), field("hA")), new Map(), new Map([["a.Drive/hV", 1], ["a.Drive/hA", 1]]), [])).toBe(false);
+  });
+
+  it("tells KodiConfig that was loaded again from a value set to 0", () => {
+    const groups = [kodi("hV", "hA", "targetT")];
+    const at = (hV: number, hA: number, targetT: number) =>
+      new Map([["x.KodiConfig/hV", hV], ["x.KodiConfig/hA", hA], ["x.KodiConfig/targetT", targetT]]);
+    expect(loadedAgain(groups, at(0.7, 1, 1.5), at(0, 0, 0))).toBe(true);
+    expect(loadedAgain(groups, at(0.7, 1, 1.5), at(0, 0, 1.5))).toBe(false);
+    expect(loadedAgain(groups, at(0, 1, 0), at(0, 0, 0))).toBe(false);
+    expect(loadedAgain(groups, at(0, 0, 0), at(0, 0, 0))).toBe(false);
+  });
+});
+
+describe("recording what the robot changed", () => {
+  const fields = [drive(field("kP"), field("kI"))];
+  const initial = new Map([["a.Drive/kP", 1], ["a.Drive/kI", 1]]);
+  const record = (edits: SavedEdit[], kP: number, kI: number, at = 9) =>
+    withRobotValues(edits, fields, initial, new Map([["a.Drive/kP", kP], ["a.Drive/kI", kI]]), at);
+
+  it("never changes a user edit", () => {
+    expect(record([edit("kP")], 5, 6)).toEqual([edit("kI", { value: 6, savedAt: 9, byRobot: true }), edit("kP")]);
+  });
+
+  it("gives back the same list when nothing differs", () => {
+    const edits = record([edit("kP")], 5, 6);
+    expect(record(edits, 7, 6, 10)).toBe(edits);
+    expect(record(edits, 7, 1, 10)).toBe(edits);
+    expect(record(edits, 7, 8, 10)).not.toBe(edits);
+    const none: SavedEdit[] = [];
+    expect(record(none, 1, 1)).toBe(none);
+  });
+
+  it("settles when there are more than can be stored", () => {
+    const many = Array.from({ length: MAX_EDITS + 5 }, (_, i) => field(`v${i}`));
+    const first = new Map(many.map((f) => [f.id, 1]));
+    const now = new Map(many.map((f) => [f.id, 2]));
+    const edits = withRobotValues([], [drive(...many)], first, now, 1);
+    expect(edits).toHaveLength(MAX_EDITS);
+    expect(withRobotValues(edits, [drive(...many)], first, now, 2)).toBe(edits);
+  });
 });
 
 describe("storage", () => {
@@ -113,6 +310,31 @@ describe("storage", () => {
     expect(loadSavedEdits(ROBOT)).toEqual([]);
   });
 
+  it("loads entries from before the byRobot mark, and checks the mark", () => {
+    const own = edit("kD", { byRobot: true });
+    const entries = [edit("kP"), { ...edit("kI"), byRobot: "yes" }, { ...edit("kI"), byRobot: false }, own];
+    stored.set(KEY, JSON.stringify({ version: 1, robots: [{ address: ROBOT, edits: entries }] }));
+    const loaded = loadSavedEdits(ROBOT);
+    expect(loaded).toHaveLength(2);
+    expect(loaded).toEqual(expect.arrayContaining([edit("kP"), own]));
+  });
+
+  it("keeps the numbers seen next to the edits, also without any, and checks them", () => {
+    const seen = { "x.KodiConfig/hV": 0.7 };
+    storeSavedEdits(ROBOT, [edit("kP")], seen);
+    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen });
+    storeSavedEdits(ROBOT, []);
+    expect(loadSaved(ROBOT)).toEqual({ edits: [], seen });
+    expect(loadSaved(MOCK)).toEqual({ edits: [], seen: {} });
+    const robots = [
+      { address: ROBOT, edits: [edit("kP")], seen: { a: 1, b: "2", c: 0, d: null } },
+      { address: MOCK, edits: [edit("kP")], seen: [3] },
+    ];
+    stored.set(KEY, JSON.stringify({ version: 1, robots }));
+    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen: { a: 1, c: 0 } });
+    expect(loadSaved(MOCK).edits).toEqual([edit("kP")]);
+  });
+
   it("drops the robot that was saved to longest ago", () => {
     for (let i = 0; i < MAX_ROBOTS; i++) storeSavedEdits(`ws://r${i}:1`, [edit("kP")]);
     storeSavedEdits("ws://r0:1", [edit("kI")]);
@@ -120,6 +342,16 @@ describe("storage", () => {
     expect(loadSavedEdits("ws://r1:1")).toEqual([]);
     expect(loadSavedEdits("ws://r0:1")).toEqual([edit("kI")]);
     expect(loadSavedEdits("ws://new:1")).toEqual([edit("kP")]);
+  });
+
+  it("drops a robot without edits of the user before one with them", () => {
+    storeSavedEdits("ws://old:1", [edit("kP")]);
+    for (let i = 1; i < MAX_ROBOTS; i++) storeSavedEdits(`ws://r${i}:1`, [edit("kP", { byRobot: true })]);
+    storeSavedEdits("ws://new:1", [], { "x.KodiConfig/hV": 1 });
+    expect(loadSavedEdits("ws://old:1")).toEqual([edit("kP")]);
+    expect(loadSavedEdits("ws://r1:1")).toEqual([]);
+    expect(loadSavedEdits("ws://r2:1")).toHaveLength(1);
+    expect(loadSaved("ws://new:1").seen).toEqual({ "x.KodiConfig/hV": 1 });
   });
 
   it("reads corrupt data as nothing saved", () => {
@@ -143,6 +375,9 @@ describe("storage", () => {
       { ...edit("a"), first: {} },
       { ...edit("a"), savedAt: "now" },
       { ...edit("a"), groupName: undefined },
+      { ...edit("a"), beforeInit: 1 },
+      { ...edit("a"), robots: { first: 1 } },
+      { ...edit("a"), robots: 7 },
       { ...edit("a"), type: "enum", options: "LEFT", first: "LEFT", value: "LEFT" },
     ];
     stored.set(KEY, JSON.stringify({ version: 1, robots: [{ address: ROBOT, edits: [...bad, edit("kP")] }] }));
@@ -216,6 +451,18 @@ describe("planReapply", () => {
     ).toEqual([["kP"], ["kI"], ["kD"]]);
   });
 
+  it("leaves out what the robot changed itself", () => {
+    const own = (name: string) => edit(name, { byRobot: true });
+    expect(plan([own("kP"), own("kI"), own("gone")], field("kP"), field("kI", { value: 2 }))).toEqual([[], [], []]);
+  });
+
+  it("offers a user edit that the OpMode's init overwrote", () => {
+    const fields = [drive(field("kP"))];
+    const values = new Map([["a.Drive/kP", 0.5]]);
+    expect(currentValues([edit("kP")], fields, values, values)).toEqual([edit("kP")]);
+    expect(planReapply([edit("kP")], fields, values).send).toMatchObject([{ now: "0.5", saved: "2" }]);
+  });
+
   it("goes by the current values, not those the schema came with", () => {
     const result = planReapply([edit("kP")], [drive(field("kP"))], new Map([["a.Drive/kP", 2]]));
     expect(result.already).toHaveLength(1);
@@ -240,19 +487,5 @@ describe("planReapply", () => {
 
   it("has nothing to send without config groups", () => {
     expect(planReapply([edit("kP")], [], new Map())).toEqual({ send: [], already: [], missing: [edit("kP")] });
-  });
-});
-
-describe("Java for saved edits", () => {
-  it("writes the same lines as the live changes, class by class", () => {
-    const saved = [
-      edit("positions/10", { type: "int", value: 7 }),
-      { ...edit("up", { type: "boolean", first: false, value: true }), id: "b.Arm/up", groupId: "b.Arm", groupName: "Arm" },
-      edit("positions/2", { type: "int", value: 9 }),
-      edit("kP", { value: 0.25 }),
-    ];
-    expect(javaLines(savedChanges(saved))).toBe(
-      "Drive.kP = 0.25;\nDrive.positions[2] = 9;\nDrive.positions[10] = 7;\nArm.up = true;",
-    );
   });
 });

@@ -1,6 +1,7 @@
 /*
  * MOD LOG
  * - 2026-12-28 | 2979949 | pre-release | readStandard, travel, shortName: map W3C standard controller axes and buttons with dead zone.
+ * - 2027-01-01 | pre-release | pre-release | held: name what is not at rest.
  */
 /** From a browser's controller to the values the robot takes. */
 import { GAMEPAD_BUTTONS, type GamepadValues } from "../protocol/messages";
@@ -62,6 +63,31 @@ export function readStandard({ axes, buttons }: PadLike): GamepadValues {
       0,
     ),
   };
+}
+
+const ANALOG: [keyof GamepadValues, string, (pad: PadLike) => number | undefined][] = [
+  ["lx", "Left stick X", (pad) => pad.axes[0]],
+  ["ly", "Left stick Y", (pad) => pad.axes[1]],
+  ["rx", "Right stick X", (pad) => pad.axes[2]],
+  ["ry", "Right stick Y", (pad) => pad.axes[3]],
+  ["lt", "Left trigger", (pad) => pad.buttons[LEFT_TRIGGER]?.value],
+  ["rt", "Right trigger", (pad) => pad.buttons[RIGHT_TRIGGER]?.value],
+];
+
+/** "Left bumper" from "left_bumper", "D-pad up" from "dpad_up" and "Button A" from "a". */
+function buttonName(name: string): string {
+  if (name.length === 1) return `Button ${name.toUpperCase()}`;
+  const words = name.replaceAll("_", " ").replace("dpad", "d-pad");
+  return words[0].toUpperCase() + words.slice(1);
+}
+
+/** What keeps a controller from counting as at rest, in words, with the travel the browser reports. */
+export function held(pad: PadLike): string[] {
+  const values = readStandard(pad);
+  return [
+    ...ANALOG.filter(([key]) => values[key] !== 0).map(([, name, raw]) => `${name} is at ${raw(pad)!.toFixed(2)}`),
+    ...GAMEPAD_BUTTONS.filter((_, bit) => values.buttons & (1 << bit)).map((name) => `${buttonName(name)} is pressed`),
+  ];
 }
 
 export function sameValues(a: GamepadValues, b: GamepadValues): boolean {

@@ -1,3 +1,7 @@
+<!--
+MOD LOG
+- 2027-01-01 | pre-release | pre-release | copied: cleared when an option changes the code.
+-->
 <script lang="ts">
   import { Copy, Download, X } from "@lucide/svelte";
   import { exportJava } from "../planner/export";
@@ -14,6 +18,11 @@
   const code = $derived(exportJava(app.project.doc, tuning));
 
   $effect(() => dialog.showModal());
+  $effect(() => {
+    // What was copied is not this code any more.
+    void code;
+    copied = "";
+  });
 
   async function copy() {
     try {

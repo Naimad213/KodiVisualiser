@@ -72,7 +72,8 @@ are recognised by name, so nothing extra is added to your app. A field can be le
 out with Panels' `@IgnoreConfigurable`.
 
 The app also lists the robot's OpModes under the top bar. Pick one, press Init,
-then Start, and Stop to end it. Starting an OpMode from the app runs the robot's
+then Start, and Stop to end it. The SDK's own "Test Gamepad" and "Test Hardware" are
+in the Utility group. Starting an OpMode from the app runs the robot's
 motors just as the Driver Station does, so check that the area is clear first.
 The page has no password, like FTC Dashboard, so use it on the robot's own Wi-Fi.
 
@@ -142,6 +143,9 @@ remove the dependency for matches, and read the current Competition Manual.
 | The page does not load | The robot controller app was restarted after deploying, and you are on its Wi-Fi |
 | "Reconnecting" at the top | The address in the box is the robot's, and nothing else uses port 8030 |
 | No values in Config | The class has `@Config`, and its fields are `public static` and not `final` |
+| The robot did not send its OpModes | The robot has the newest KodiVisualizer, and its app was restarted after the install |
+| No OpMode bar at all, in 2.1.0 or older | SDK 12's two `@Utility` OpModes hide it. Update, or add `@Disabled` to both |
+| The controller is "not in use" | A Driver Station controller holds that gamepad. Unplug it there, or use the other one |
 | Pose does not move | Your loop calls `pose` and then `update` |
 
 The robot log has lines starting with `KodiVisualizer` for anything it could not do.
@@ -158,6 +162,8 @@ On a Control Hub:
 - [ ] An edit changes how a running OpMode behaves
 - [ ] The robot's pose follows the real robot
 - [ ] A KodiPursuit run on the robot matches the simulated run closely enough to plan with
+- [ ] The OpMode bar lists every OpMode, and Init, Start and Stop work from it
+- [ ] Stop in the app stops the wheels at once, also with no Driver Station connected
 - [ ] A controller in the browser drives a linear OpMode and an iterative one
 - [ ] The wheels stop within half a second when Wi-Fi drops while a stick is held
 - [ ] A stick held in the browser moves nothing when Start is pressed on the Driver Station

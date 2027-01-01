@@ -4,6 +4,7 @@ import { RobotConnection, type Socket } from "../src/live/connection.svelte";
 import { BrowserGamepad, type GamepadPage } from "../src/live/gamepad.svelte";
 import {
   NEUTRAL,
+  held,
   isNeutral,
   readStandard,
   sameValues,
@@ -115,6 +116,17 @@ describe("reading a standard controller", () => {
     }
   });
 
+  it("names what is not at rest, by the same rule", () => {
+    expect(held({ ...pad(), axes: [0.05, 0.123, 0, -0.5] })).toEqual([
+      "Left stick Y is at 0.12", "Right stick Y is at -0.50",
+    ]);
+    expect(held(press(pad(), 0, 4, 7, 10, 12))).toEqual([
+      "Right trigger is at 1.00", "Button A is pressed", "Left bumper is pressed",
+      "Left stick button is pressed", "D-pad up is pressed",
+    ]);
+    expect(held(pad())).toEqual([]);
+  });
+
   it("shortens the names browsers give", () => {
     expect(shortName(XBOX)).toBe("Xbox 360 Controller");
     expect(shortName("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)")).toBe("Wireless Controller");
@@ -168,6 +180,7 @@ describe("driving from the browser", () => {
   let pads: (FakePad | null)[];
   let window: EventTarget;
   let document: FakeDocument;
+  let secure: boolean;
   let getGamepads: () => (FakePad | null)[];
   let gamepad: BrowserGamepad;
   /** Timers the connection keeps by itself. */
@@ -215,6 +228,7 @@ describe("driving from the browser", () => {
     pads = [pad()];
     window = new EventTarget();
     document = new FakeDocument();
+    secure = true;
     getGamepads = () => pads;
     link = new RobotConnection(
       () => {
@@ -232,11 +246,15 @@ describe("driving from the browser", () => {
       getGamepads: () => getGamepads(),
       window,
       document,
+      get secure() {
+        return secure;
+      },
     };
     gamepad = new BrowserGamepad(link, page);
     link.connect("ws://robot:8030");
     socket().onopen?.({});
     hello();
+    opMode(null, "STOPPED");
     idleTimers = vi.getTimerCount();
   });
 
@@ -366,7 +384,31 @@ describe("driving from the browser", () => {
       status("yours");
       wait(100);
       expect(last()).toEqual(neutral());
-      expect(gamepad.message).toBe("Centre the sticks and release all buttons to start");
+      expect(gamepad.message).toBe("Left stick Y is at -1.00. Let go of everything to start.");
+    });
+
+    it("says what is held, without a new text for every reading", () => {
+      opMode("Drive", "RUNNING");
+      stick(0.12);
+      gamepad.turnOn(1);
+      status("yours");
+      wait(40);
+      expect(gamepad.message).toBe("Left stick Y is at 0.12. Let go of everything to start.");
+      const texts = new Set<string>();
+      for (let i = 0; i < 50; i++) {
+        stick(0.12 + i / 100);
+        wait(20);
+        texts.add(gamepad.message);
+      }
+      expect(texts.size).toBeGreaterThan(1);
+      expect(texts.size).toBeLessThanOrEqual(4);
+      press(pads[0]!, 1);
+      wait(20);
+      expect(gamepad.message).toMatch(/^Left stick Y is at 0\.\d\d, Button B is pressed\. Let go/);
+      pads = [pad()];
+      wait(20);
+      expect(gamepad.message).toMatch(/^On/);
+      expect(gamepad.state).toBe("on");
     });
   });
 
@@ -645,7 +687,9 @@ describe("driving from the browser", () => {
     expect(last()).toEqual(neutral());
     wait(300);
     expect(gamepad.state).toBe("centring");
-    expect(gamepad.message).toMatch(/Driver Station/);
+    expect(gamepad.message).toBe(
+      "Not in use: a controller at the Driver Station has gamepad 1. Unplug it there, or turn this off and choose Gamepad 2.",
+    );
     // At rest is not enough while the other one has it.
     stick(0);
     wait(40);
@@ -688,7 +732,35 @@ describe("driving from the browser", () => {
 
     it("a controller with another layout", () => {
       pads = [pad(0, "Old Stick", "")];
-      refused(/Old Stick.*layout/);
+      refused(/Old Stick.*layout.*Logitech.*X\/D switch/);
+    });
+
+    it("says that as soon as the controller is chosen, and no longer once another one is", () => {
+      const TEXT = /^Old Stick cannot be used.*X\/D switch/;
+      pads = [pad(0, "Old Stick", "")];
+      const stop = gamepad.watch();
+      expect(gamepad.message).toMatch(TEXT);
+      refused(TEXT);
+      // Once, not twice.
+      expect(gamepad.message).toBe(gamepad.reason);
+      pads = [pad(0, "Old Stick", ""), pad(1)];
+      wait(200);
+      expect(gamepad.message).toBe("Off");
+      gamepad.choose(0);
+      expect(gamepad.message).toMatch(TEXT);
+      gamepad.choose(1);
+      expect(gamepad.message).toBe("Off");
+      stop();
+    });
+
+    it("suggests another browser when a page without https sees no controller", () => {
+      pads = [];
+      const stop = gamepad.watch();
+      expect(gamepad.message).not.toMatch(/Chrome/);
+      stop();
+      secure = false;
+      refused(/press a button on it.*Chrome or Edge/);
+      expect(gamepad.message).toBe(gamepad.reason);
     });
 
     it("a browser that does not let the page read controllers", () => {

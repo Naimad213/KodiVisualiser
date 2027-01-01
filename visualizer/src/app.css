@@ -240,13 +240,25 @@ input[type="checkbox"] {
   padding: 0;
 }
 
+/* The general :active colour is for --ink; with touch or the Space key there is no :hover over it. */
+.btn.primary:active:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn.primary:active:not(:disabled),
+.btn[aria-pressed="true"]:active:not(:disabled),
+.on-bar .btn:active:not(:disabled) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
 .btn.quiet {
   background: transparent;
   border-color: transparent;
 }
 
 .btn[aria-pressed="true"],
-.btn[aria-pressed="true"]:hover:not(:disabled) {
+.btn[aria-pressed="true"]:hover:not(:disabled),
+.btn[aria-pressed="true"]:active:not(:disabled) {
   background: var(--lime);
   border-color: var(--live-ink);
   color: var(--on-lime);
@@ -259,7 +271,8 @@ input[type="checkbox"] {
   color: var(--on-bar);
 }
 
-.on-bar .btn:hover:not(:disabled) {
+.on-bar .btn:hover:not(:disabled),
+.on-bar .btn:active:not(:disabled) {
   background: var(--bar-hover);
 }
 
@@ -268,8 +281,14 @@ input[type="checkbox"] {
   color: var(--on-lime);
 }
 
-.on-bar .btn.primary:hover:not(:disabled) {
+.on-bar .btn.primary:hover:not(:disabled),
+.on-bar .btn.primary:active:not(:disabled) {
   background: #c8ff6e;
+}
+
+.on-bar .btn[aria-pressed="true"]:active:not(:disabled) {
+  background: var(--lime);
+  color: var(--on-lime);
 }
 
 .on-bar input,

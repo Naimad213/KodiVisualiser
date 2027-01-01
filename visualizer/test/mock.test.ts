@@ -55,6 +55,12 @@ const pad = (values: Partial<GamepadValues> = {}, id: GamepadId = 1): ClientMess
   type: "gamepad", id, t: performance.now(), lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, buttons: 0, ...values,
 });
 
+/** Start the autonomous OpMode without asking for it over the socket. */
+const runAuto = () => {
+  server.robot.command({ type: "opMode", requestId: 0, action: "init", name: "Auto Pursuit" });
+  server.robot.command({ type: "opMode", requestId: 0, action: "start" });
+};
+
 let requestId = 0;
 async function patch(id: string, value: boolean | number | string, revision = 1) {
   send({ type: "patchConfig", requestId: ++requestId, revision, id, value });
@@ -84,6 +90,7 @@ afterEach(async () => {
 
 describe("mock robot", () => {
   it("answers hello with the schema and the route, then streams telemetry", async () => {
+    runAuto();
     send({ type: "hello", protocol: 1 });
     expect(await next("hello")).toMatchObject({ protocol: 1 });
     const schema = await next("configSchema");
@@ -113,6 +120,7 @@ describe("mock robot", () => {
   });
 
   it("applies a patch, reports bad ones and changes how it drives", async () => {
+    runAuto();
     send({ type: "hello", protocol: 1 });
     await next("configSchema");
     await next("path");
@@ -141,7 +149,32 @@ describe("mock robot", () => {
     });
   });
 
+  it("has KodiConfig at 0 until an OpMode of the team is initialised, each time", async () => {
+    const init = (name: string) => send({ type: "opMode", requestId: ++requestId, action: "init", name });
+    const stop = () => send({ type: "opMode", requestId: ++requestId, action: "stop" });
+    send({ type: "hello", protocol: 1 });
+    const kodi = (await next("configSchema")).groups.find((g) => g.id === TUNING)!;
+    expect(kodi.fields.map((f) => f.value)).toEqual(kodi.fields.map(() => 0));
+    // The SDK's own OpModes do not run the team's code.
+    init("Test Gamepad");
+    await next("opModes", (m) => m.active.status === "INIT");
+    expect(server.robot.values().get(`${TUNING}/hV`)).toBe(0);
+    stop();
+    init("Drive");
+    const values = new Map((await next("configValues")).values.map((v) => [v.id, v.value]));
+    expect(values.get(`${TUNING}/hV`)).toBe(0.7);
+    expect(values.size).toBe(kodi.fields.length);
+    // setConstants() replaces a live edit at the next init.
+    expect(await patch(`${TUNING}/hV`, 0.9)).toMatchObject({ ok: true });
+    stop();
+    await next("opModes", (m) => m.active.status === "STOPPED");
+    expect(server.robot.values().get(`${TUNING}/hV`)).toBe(0.9);
+    init("Pursuit Tuner");
+    await vi.waitFor(() => expect(server.robot.values().get(`${TUNING}/hV`)).toBe(0.7));
+  });
+
   it("drives its route with the follower and obeys its tuning values", async () => {
+    runAuto();
     send({ type: "hello", protocol: 1 });
     await next("configSchema");
     const pathing = (m: { entries: { key: string; value: string }[] }) =>
@@ -171,8 +204,14 @@ describe("mock robot", () => {
     send({ type: "hello", protocol: 1 });
     await next("configSchema");
     const first = await next("opModes");
-    expect(first.opModes.map((o) => o.name)).toEqual(["Auto Pursuit", "Drive", "Pursuit Tuner"]);
-    expect(first.active).toEqual({ name: "Auto Pursuit", status: "RUNNING" });
+    expect(first.opModes.map((o) => o.name)).toEqual(["Auto Pursuit", "Drive", "Pursuit Tuner", "Test Gamepad"]);
+    expect(first.opModes.at(-1)!.flavor).toBe("UTILITY");
+    expect(first.active).toEqual({ name: null, status: "STOPPED" });
+
+    expect(await opMode({ action: "init", name: "Auto Pursuit" })).toMatchObject({ ok: true });
+    expect(await opMode({ action: "start" })).toMatchObject({ ok: true });
+    await next("opModes", (m) => m.active.status === "RUNNING");
+    received.length = 0;
 
     expect(await opMode({ action: "init", name: "Drive" })).toMatchObject({
       ok: false,
@@ -541,6 +580,7 @@ describe("the app driving the mock", () => {
       }],
       window: new EventTarget(),
       document: Object.assign(new EventTarget(), { hidden: false, hasFocus: () => true }),
+      secure: true,
     });
     link.connect(`ws://127.0.0.1:${server.port}`);
     await until(() => expect(link.opMode.status).toBe("INIT"));

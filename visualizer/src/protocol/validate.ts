@@ -2,6 +2,7 @@
  * MOD LOG
  * - 2026-12-28 | dc6a35d | pre-release | gamepad, parseClientMessage, parseServerMessage: validate gamepad frames, status, and hello features.
  * - 2026-12-28 | e821358 | pre-release | gamepad: validate finite sender timestamp t on gamepad messages.
+ * - 2027-01-01 | pre-release | pre-release | OPMODE_FLAVORS, opModeEntry, Parsed, frame: take UTILITY, leave out OpModes of an unknown flavor, and name the type of a message that fails.
  */
 /**
  * Checks on incoming frames. A message that fails is dropped by the app and
@@ -29,7 +30,8 @@ import {
 } from "./messages";
 
 export type Parsed<T> =
-  { ok: true; message: T } | { ok: false; error: string };
+  | { ok: true; message: T }
+  | { ok: false; error: string; type?: string }; // `type` as the message gave it, if it did
 
 const FIELD_TYPES: readonly FieldType[] = [
   "boolean",
@@ -56,7 +58,7 @@ const ERROR_CODES: readonly ErrorCode[] = [
 ];
 
 const OPMODE_STATUSES: readonly OpModeStatus[] = ["INIT", "RUNNING", "STOPPED"];
-const OPMODE_FLAVORS: readonly OpModeFlavor[] = ["TELEOP", "AUTONOMOUS"];
+const OPMODE_FLAVORS: readonly OpModeFlavor[] = ["TELEOP", "AUTONOMOUS", "UTILITY"];
 
 const GAMEPAD_STATES: readonly GamepadSlotState[] = [
   "yours",
@@ -155,16 +157,13 @@ function errorCode(value: unknown): ErrorCode {
   return value as ErrorCode;
 }
 
-function opModeEntry(value: unknown, what: string): OpModeEntry {
+/** Null for a flavor a newer SDK may have added: one such OpMode should not cost the whole list. */
+function opModeEntry(value: unknown, what: string): OpModeEntry | null {
   const raw = object(value, what);
-  if (!OPMODE_FLAVORS.includes(raw.flavor as OpModeFlavor)) {
-    throw new Invalid(`${what}.flavor is not TELEOP or AUTONOMOUS`);
-  }
-  return {
-    name: string(raw.name, `${what}.name`),
-    group: string(raw.group, `${what}.group`),
-    flavor: raw.flavor as OpModeFlavor,
-  };
+  const name = string(raw.name, `${what}.name`);
+  const group = string(raw.group, `${what}.group`);
+  const flavor = string(raw.flavor, `${what}.flavor`) as OpModeFlavor;
+  return OPMODE_FLAVORS.includes(flavor) ? { name, group, flavor } : null;
 }
 
 function activeOpMode(value: unknown): ActiveOpMode {
@@ -239,10 +238,15 @@ function robotPath(value: unknown, what: string): RobotPath {
 }
 
 function frame<T>(text: string, read: (raw: Fields) => T): Parsed<T> {
+  let type: string | undefined;
   try {
-    return { ok: true, message: read(object(JSON.parse(text), "message")) };
+    const raw = object(JSON.parse(text), "message");
+    if (typeof raw.type === "string") type = raw.type;
+    return { ok: true, message: read(raw) };
   } catch (error) {
-    return { ok: false, error: (error as Error).message };
+    // The browser's own text quotes the message, so it would differ each time.
+    const reason = error instanceof SyntaxError ? "it is not valid JSON" : (error as Error).message;
+    return { ok: false, error: reason, ...(type === undefined ? {} : { type }) };
   }
 }
 
@@ -351,7 +355,7 @@ export function parseServerMessage(text: string): Parsed<ServerMessage> {
       case "opModes":
         return {
           type: "opModes",
-          opModes: list(raw.opModes, "opModes", opModeEntry),
+          opModes: list(raw.opModes, "opModes", opModeEntry).filter((entry) => entry !== null),
           active: activeOpMode(raw.active),
         };
       case "opModeResult": {

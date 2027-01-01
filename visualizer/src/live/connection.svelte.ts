@@ -3,6 +3,10 @@
  * - 2026-12-28 | c160190 | pre-release | savedEdits, showSavedEdits, clearSavedEdits, #saveEdit: persist confirmed patches per robot URL.
  * - 2026-12-28 | 2979949 | pre-release | GamepadListener, features, sendGamepad, releaseGamepad, #apply: add gamepad wire control and lifecycle hooks.
  * - 2026-12-28 | e821358 | pre-release | sendGamepad, probe, #apply: stamp t, gate bufferedAmount, and route probe pongs to gamepad.
+ * - 2027-01-01 | pre-release | pre-release | currentValues, resetEdits, clearSavedEdits, patch, #saveEdit, #saveRobotValues, #clearTimers: one list of user and robot changes, stored at most once a second, with the value before the first edit as its start.
+ * - 2027-01-01 | pre-release | pre-release | setupJava, #seen, #unreadable, opModesLate, opModeBusy, opModeStoppedItself, #scheduleTelemetry: finished Java with the last numbers seen, a word about messages that cannot be read or do not come, commands that wait for their status, and telemetry in a hidden tab.
+ * - 2027-01-01 | pre-release | pre-release | #moved, #valuesMoved, #starts, editOf, saveNow, #saveRobotValues: read a value back at 0 or at its first as a restart only when it came with a new list, and move the start of an edit from before the first Init.
+ * - 2027-01-01 | pre-release | pre-release | #ran, #valuesMoved, #mark, #saveEdit, #before: one notion of whether setConstants() has run since the last restart, which replaces #starts.
  */
 /**
  * The link to the robot and everything it has told us. Reconnects with growing
@@ -17,6 +21,7 @@ import {
   type GamepadSlotState,
   type GamepadValues,
   type OpModeEntry,
+  type OpModeStatus,
   type ConfigGroup,
   type Pose,
   type RobotPath,
@@ -26,7 +31,22 @@ import {
 } from "../protocol/messages";
 import { parseServerMessage } from "../protocol/validate";
 import { isNeutral } from "./gamepadMap";
-import { loadSavedEdits, storeSavedEdits, withConfirmed, type SavedEdit } from "./savedEdits";
+import { isKodiConfig, setConstantsJava } from "./changes";
+import {
+  callArguments,
+  currentValues,
+  firstValue,
+  loadSaved,
+  loadedAgain,
+  setConstantsRan,
+  startAfterInit,
+  storeSavedEdits,
+  withConfirmed,
+  withRobotValues,
+  withSeen,
+  type SavedEdit,
+  type Seen,
+} from "./savedEdits";
 
 export type LinkState =
   | "off" /* the user is not connected */
@@ -72,10 +92,20 @@ const TRAIL_LIMIT = 2000;
 const TRAIL_STEP = 12;
 /** A jump this far between two poses is a reset, not driving. */
 const TRAIL_JUMP = 600;
-/** An OpMode command with no answer after this long stops showing as waiting. */
+/** An OpMode command not answered and carried out after this long stops showing as waiting. */
 const OPMODE_WAIT_MS = 10_000;
+/** A live robot that has not sent its OpModes after this long has a problem. */
+const OPMODES_LATE_MS = 3000;
+/** The statuses that end the wait for a command. An OpMode may end instead of starting. */
+const OPMODE_DONE: Record<"init" | "start" | "stop", readonly OpModeStatus[]> = {
+  init: ["INIT", "RUNNING"],
+  start: ["RUNNING", "STOPPED"],
+  stop: ["STOPPED"],
+};
 /** A config patch with no answer after this long stops showing as pending. */
 const PATCH_WAIT_MS = 10_000;
+/** Values the robot changes itself arrive four times a second; they are stored no more often than this. */
+const ROBOT_VALUES_MS = 1000;
 /** Bytes waiting on a slow link, about 20 gamepad frames, past which a new one would arrive too late. */
 const GAMEPAD_WAITING_LIMIT = 2048;
 
@@ -92,11 +122,42 @@ export class RobotConnection {
   groups = $state.raw<ConfigGroup[]>([]);
   values = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
   statuses = $state.raw<ReadonlyMap<string, FieldStatus>>(new Map());
-  /** What each value was when it was first seen from this robot, so edits can be shown and undone. */
+  /**
+   * What each value was when it was first seen from this robot, or just before the
+   * user's first edit of it, so edits can be shown and undone.
+   */
   initial = $state.raw<ReadonlyMap<string, WireValue>>(new Map());
 
-  /** Edits the robot at this address confirmed; they outlive a drop, a robot restart and a page reload. */
+  /**
+   * Edits the robot at this address confirmed, and values its own code changed
+   * (marked `byRobot`); they outlive a drop, a robot restart and a page reload.
+   */
   savedEdits = $state.raw<SavedEdit[]>([]);
+  /**
+   * What changed since the robot sent its list after the hello. Only that list can mean a restart.
+   * A 0 in KodiConfig is not in it before setConstants() has run.
+   */
+  #moved = $state.raw<ReadonlySet<string>>(new Set());
+  /** The KodiConfig classes whose setConstants() has run since the last restart, by id. */
+  #ran = new Set<string>();
+  /** The rows of the Config tab's card, live and offline. */
+  currentValues = $derived(
+    currentValues(this.savedEdits, this.groups, this.initial, this.values, this.#moved),
+  );
+  /** The user's own edits of fields that are listed now with the same type. */
+  #userEdits = $derived.by(() => {
+    const types = new Map(this.groups.flatMap((g) => g.fields.map((f) => [f.id, f.type])));
+    return new Map(
+      this.savedEdits.filter((e) => !e.byRobot && types.get(e.id) === e.type).map((e) => [e.id, e]),
+    );
+  });
+  #seen = $state.raw<Seen>({});
+  /** Those rows as Java to paste into `setConstants()`; empty without any. */
+  setupJava = $derived(
+    setConstantsJava(
+      this.currentValues, this.values, this.#seen, this.state === "live" && this.groups.length > 0,
+    ),
+  );
   /** False when the browser refused to store them, so they last only as long as this page. */
   savedEditsStored = $state(true);
 
@@ -105,9 +166,13 @@ export class RobotConnection {
   opMode = $state.raw<ActiveOpMode>({ name: null, status: "STOPPED" });
   /** True once the robot has sent its OpModes at all. */
   hasOpModes = $state(false);
-  /** An OpMode command is waiting for the robot's answer. */
+  /** The robot is live but has not sent them for a while. */
+  opModesLate = $state(false);
+  /** An OpMode command is waiting for the robot's answer, and then for the status it asked for. */
   opModeBusy = $state(false);
   opModeProblem = $state<string | null>(null);
+  /** The OpMode ended without this app asking for it, until the next command. */
+  opModeStoppedItself = $state(false);
 
   pose = $state.raw<Pose | null>(null);
   entries = $state.raw<TelemetryEntry[]>([]);
@@ -138,9 +203,22 @@ export class RobotConnection {
   /** The pings the gamepad asked for that have no answer yet. */
   #probes = new Set<number>();
   #requestId = 0;
-  #opModeRequest: number | null = null;
+  /** The command that is waiting. `reached`: the robot was at a status that ends the wait. */
+  #opModeRequest: { id: number; done: readonly OpModeStatus[]; reached: boolean; answered: boolean } | null = null;
+  /** When this app last asked for a stop that has not happened yet. */
+  #stopAsked: number | null = null;
+  #opModesTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What could not be read from this robot and was already told. */
+  #unreadable = new Set<string>();
   #opModeTimer: ReturnType<typeof setTimeout> | null = null;
   #patchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** What the field held when each unanswered patch was made, and its row if the robot changed it. */
+  #before = new Map<
+    number,
+    { id: string; sent: WireValue; value: WireValue | undefined; row: SavedEdit | undefined }
+  >();
+  /** Runs while values the robot changed wait to be stored. */
+  #robotValuesTimer: ReturnType<typeof setTimeout> | null = null;
   #reconnecting = false;
   #pendingTelemetry: (ServerMessage & { type: "telemetry" }) | null = null;
   #rafId: number | null = null;
@@ -181,6 +259,8 @@ export class RobotConnection {
   patch(id: string, value: Exclude<WireValue, null>): boolean {
     if (this.state !== "live") return false;
     const requestId = ++this.#requestId;
+    // Now, because the new value may arrive before the robot's answer does.
+    this.#before.set(requestId, { id, sent: value, value: this.values.get(id), row: this.#robotRow(id) });
     this.#setStatus(id, { kind: "pending", requestId });
     const prevTimer = this.#patchTimers.get(id);
     if (prevTimer) clearTimeout(prevTimer);
@@ -209,8 +289,25 @@ export class RobotConnection {
     if (this.#url === "") this.#loadSavedEdits(url);
   }
 
+  /** Forget all rows saved for this robot, and count changes from the values it has now. */
   clearSavedEdits(): void {
+    this.initial = new Map(this.values);
     this.#storeSavedEdits([]);
+  }
+
+  /** Ask the robot to take back every user edit. What it changed itself is never sent. */
+  resetEdits(): void {
+    for (const { id, first } of this.#userEdits.values()) if (first !== null) this.patch(id, first);
+  }
+
+  /** The user's own saved edit of a field that is listed with the same type. Its `first` is what undoes it. */
+  editOf(id: string): SavedEdit | undefined {
+    return this.#userEdits.get(id);
+  }
+
+  /** Store what is still waiting, for when the page is left. */
+  saveNow(): void {
+    this.#saveRobotValues();
   }
 
   /** Choose and initialise an OpMode, start the initialised one, or stop the running one. */
@@ -221,9 +318,11 @@ export class RobotConnection {
     this.gamepadListener?.opModeMoved();
     if (this.#opModeTimer) clearTimeout(this.#opModeTimer);
     const requestId = ++this.#requestId;
-    this.#opModeRequest = requestId;
+    this.#opModeRequest = { id: requestId, done: OPMODE_DONE[action], reached: false, answered: false };
     this.opModeBusy = true;
     this.opModeProblem = null;
+    this.opModeStoppedItself = false;
+    this.#stopAsked = action === "stop" ? this.#now() : null;
     this.#opModeTimer = setTimeout(() => this.#opModeDone(requestId), OPMODE_WAIT_MS);
     this.#send(
       action === "init"
@@ -264,11 +363,29 @@ export class RobotConnection {
   }
 
   #opModeDone(requestId: number): void {
-    if (this.#opModeRequest !== requestId) return;
+    if (this.#opModeRequest?.id !== requestId) return;
     this.#opModeRequest = null;
     this.opModeBusy = false;
     if (this.#opModeTimer) clearTimeout(this.#opModeTimer);
     this.#opModeTimer = null;
+  }
+
+  /** The robot is at the status it says, so a command may be done, or the OpMode may have ended by itself. */
+  #opModeMovedFrom(before: OpModeStatus): void {
+    const { status } = this.opMode;
+    const request = this.#opModeRequest;
+    if (request?.done.includes(status)) {
+      request.reached = true;
+      if (request.answered) this.#opModeDone(request.id);
+    }
+    if (before === status) return;
+    if (before === "STOPPED") {
+      // Another run, so a stop asked for long ago was not about this one.
+      if (this.#stopAsked !== null && this.#now() - this.#stopAsked > OPMODE_WAIT_MS) this.#stopAsked = null;
+    } else if (status === "STOPPED") {
+      this.opModeStoppedItself = this.#stopAsked === null;
+      this.#stopAsked = null;
+    }
   }
 
   /** Show why a value was not sent. */
@@ -346,9 +463,20 @@ export class RobotConnection {
 
   #receive(text: string): void {
     const parsed = parseServerMessage(text);
-    if (!parsed.ok) return;
+    if (!parsed.ok) return this.#cannotRead(parsed.type, parsed.error);
     this.#unanswered = null;
     this.#apply(parsed.message);
+  }
+
+  /** Say it once: telemetry would repeat it many times a second. */
+  #cannotRead(type: string | undefined, error: string): void {
+    // The place in a list may differ from message to message.
+    const key = `${type} ${error.replace(/\[\d+\]/g, "[]")}`;
+    if (this.#unreadable.has(key)) return;
+    this.#unreadable.add(key);
+    const text = `The app could not read a message from the robot${type ? ` (${type})` : ""}: ${error}`;
+    console.warn(text);
+    this.problem ??= text;
   }
 
   #apply(message: ServerMessage): void {
@@ -368,6 +496,8 @@ export class RobotConnection {
         this.server = `${message.server} ${message.version}`;
         this.state = "live";
         this.problem = null;
+        this.#stopWaitingForOpModes();
+        this.#opModesTimer = setTimeout(() => (this.opModesLate = true), OPMODES_LATE_MS);
         this.#send({ type: "ping", t: this.#now() });
         break;
       case "pong":
@@ -377,7 +507,8 @@ export class RobotConnection {
         }
         this.latencyMs = Math.max(0, Math.round(this.#now() - message.t));
         break;
-      case "configSchema":
+      case "configSchema": {
+        const before = this.values;
         this.revision = message.revision;
         this.groups = message.groups;
         this.values = new Map(
@@ -387,9 +518,16 @@ export class RobotConnection {
         );
         {
           const first = new Map(this.initial);
-          for (const [id, value] of this.values) if (!first.has(id)) first.set(id, value);
+          // After a page reload the saved edit still knows where the field started.
+          for (const field of message.groups.flatMap((group) => group.fields)) {
+            if (first.has(field.id)) continue;
+            const saved = this.savedEdits.find((edit) => edit.id === field.id && edit.type === field.type);
+            first.set(field.id, saved ? saved.first : field.value);
+          }
           this.initial = first;
         }
+        // Empty after a hello, so nothing in that list counts as a change.
+        this.#valuesMoved(before, [...before.keys()].filter((id) => this.values.has(id)));
         // Keep what is still about a listed field, or still unanswered.
         this.statuses = new Map(
           [...this.statuses].filter(
@@ -397,11 +535,14 @@ export class RobotConnection {
           ),
         );
         break;
+      }
       case "configValues": {
         if (message.revision !== this.revision) return;
-        const next = new Map(this.values);
+        const before = this.values;
+        const next = new Map(before);
         for (const { id, value } of message.values) next.set(id, value);
         this.values = next;
+        this.#valuesMoved(before, message.values.map(({ id }) => id));
         break;
       }
       case "patchResult": {
@@ -418,7 +559,8 @@ export class RobotConnection {
         }
         if (message.ok) {
           this.values = new Map(this.values).set(message.id, message.value);
-          this.#saveEdit(message.id, message.value);
+          this.#mark([message.id]);
+          this.#saveEdit(message.id, message.value, message.requestId);
           if (latest) this.#setStatus(message.id, { kind: "saved" });
         } else if (latest) {
           this.#setStatus(message.id, {
@@ -426,6 +568,8 @@ export class RobotConnection {
             message: message.error.message,
           });
         }
+        this.#before.delete(message.requestId);
+        this.#robotValuesMoved();
         break;
       }
       case "telemetry":
@@ -436,6 +580,7 @@ export class RobotConnection {
         break;
       case "opModes":
         this.hasOpModes = true;
+        this.#stopWaitingForOpModes();
         this.opModes = message.opModes;
         {
           const { name, status } = this.opMode;
@@ -443,15 +588,26 @@ export class RobotConnection {
           if (name !== message.active.name || status !== message.active.status) {
             this.gamepadListener?.opModeMoved();
           }
+          this.#opModeMovedFrom(status);
         }
         break;
       case "gamepadStatus":
         this.gamepadListener?.status(message.id, message.state);
         break;
       case "opModeResult":
-        if (message.requestId !== this.#opModeRequest) break;
-        if (!message.ok) this.opModeProblem = message.error.message;
-        this.#opModeDone(message.requestId);
+        {
+          const request = this.#opModeRequest;
+          if (message.requestId !== request?.id) break;
+          if (!message.ok) {
+            this.opModeProblem = message.error.message;
+            this.#stopAsked = null;
+          }
+          // Without a Driver Station the robot gets there about half a second later.
+          request.answered = true;
+          if (!message.ok || request.reached || request.done.includes(this.opMode.status)) {
+            this.#opModeDone(request.id);
+          }
+        }
         break;
       case "error":
         if (message.code === "protocol_mismatch") this.#mismatch(message.message);
@@ -462,7 +618,10 @@ export class RobotConnection {
 
   #scheduleTelemetry(message: ServerMessage & { type: "telemetry" }): void {
     this.#pendingTelemetry = message;
-    if (typeof requestAnimationFrame !== "function") {
+    // A hidden tab gets no animation frames, but a recording goes on.
+    const hidden = typeof document !== "undefined" && document.hidden;
+    if (hidden || typeof requestAnimationFrame !== "function") {
+      this.#cancelFrame();
       this.#flushTelemetry();
       return;
     }
@@ -471,6 +630,13 @@ export class RobotConnection {
         this.#rafId = null;
         this.#flushTelemetry();
       });
+    }
+  }
+
+  #cancelFrame(): void {
+    if (this.#rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.#rafId);
+      this.#rafId = null;
     }
   }
 
@@ -501,6 +667,7 @@ export class RobotConnection {
   #mismatch(message: string): void {
     this.#clearTimers();
     this.#dropSocket();
+    this.#dropPending();
     this.state = "mismatch";
     this.gamepadListener?.linkEnded();
     this.problem = message;
@@ -508,22 +675,148 @@ export class RobotConnection {
 
   #loadSavedEdits(url: string): void {
     this.#savedUrl = url;
-    this.savedEdits = loadSavedEdits(url);
+    ({ edits: this.savedEdits, seen: this.#seen } = loadSaved(url));
   }
 
-  #saveEdit(id: string, value: WireValue): void {
+  /** What is saved for this robot now: another tab may have saved something since. */
+  #saved(): { edits: SavedEdit[]; seen: Seen } {
+    return this.savedEditsStored ? loadSaved(this.#savedUrl) : { edits: this.savedEdits, seen: this.#seen };
+  }
+
+  #saveEdit(id: string, value: WireValue, requestId: number): void {
     const group = this.groups.find((g) => g.fields.some((f) => f.id === id));
     const field = group?.fields.find((f) => f.id === id);
-    const first = this.initial.get(id);
-    if (!group || !field || first === undefined) return;
-    // Another tab may have saved edits for the same robot since.
-    const edits = this.savedEditsStored ? loadSavedEdits(this.#savedUrl) : this.savedEdits;
-    this.#storeSavedEdits(withConfirmed(edits, group, field, first, value, Date.now()));
+    const asked = this.#before.get(requestId);
+    // Null is a value too.
+    const before = asked?.value === undefined ? this.initial.get(id) : asked.value;
+    if (!group || !field || before === undefined) return;
+    const old = this.#saved().edits;
+    const first = firstValue(old, field, before);
+    const row = asked?.row;
+    const edits = withConfirmed(old, group, field, before, value, Date.now(), {
+      ...(isKodiConfig(group.id) && !this.#ran.has(group.id) && first === 0 ? { beforeInit: true } : {}),
+      ...(row ? { robots: { first: row.first, value: row.value } } : {}),
+    });
+    const back = edits.find((edit) => edit.id === id && edit.byRobot);
+    this.initial = new Map(this.initial).set(id, back ? back.first : first);
+    // It was only remembered before the edit, so it is again.
+    if (back && back.value !== value) this.#moved = new Set([...this.#moved].filter((other) => other !== id));
+    // A newer patch of this field may have been made while it already held this one's value.
+    for (const [request, patch] of this.#before) {
+      if (patch.id === id && request > requestId) [patch.value, patch.row] = [first, row];
+    }
+    let seen = this.#seenNow();
+    // While the edit was there its row had the number; now only this has it.
+    if (value === first && typeof value === "number" && value !== 0 && callArguments(group).includes(id)) {
+      seen = { ...seen, [id]: value };
+    }
+    this.#storeSavedEdits(edits, seen);
   }
 
-  #storeSavedEdits(edits: SavedEdit[]): void {
+  /** The robot's own change of a field, as the card shows it. */
+  #robotRow(id: string): SavedEdit | undefined {
+    return this.currentValues.find((row) => row.id === id && row.byRobot);
+  }
+
+  /** The robot says these fields have the values they have now. */
+  #valuesMoved(before: ReadonlyMap<string, WireValue>, ids: readonly string[]): void {
+    if (loadedAgain(this.groups, before, this.values)) {
+      // The values are as uncertain as after a hello.
+      this.#moved = new Set();
+      this.#ran.clear();
+    } else {
+      const ran = this.groups.filter((group) => {
+        // Most messages are not about this, so look in the storage only for one that may be.
+        if (this.#ran.has(group.id) || !setConstantsRan(group, before, this.values, [])) return false;
+        const { edits, seen } = this.#saved();
+        return setConstantsRan(group, before, this.values, edits, seen);
+      });
+      for (const { id } of ran) this.#ran.add(id);
+      this.#mark([...ids.filter((id) => before.get(id) !== this.values.get(id)), ...ran.flatMap(callArguments)]);
+      if (ran.length > 0) this.#startFromInit(new Set(ran.map(({ id }) => id)));
+    }
+    this.#robotValuesMoved();
+  }
+
+  /** What these fields have now is meant, except a 0 in KodiConfig before setConstants() has run. */
+  #mark(ids: readonly string[]): void {
+    const open = this.groups.filter(({ id }) => isKodiConfig(id) && !this.#ran.has(id));
+    const unset = new Set(open.flatMap((group) => group.fields.map(({ id }) => id)));
+    const moved = new Set(this.#moved);
+    for (const id of ids) {
+      if (unset.has(id) && this.values.get(id) === 0) moved.delete(id);
+      else moved.add(id);
+    }
+    this.#moved = moved;
+  }
+
+  /** setConstants() of these classes has just run: edits made before it now go back to what it set. */
+  #startFromInit(ran: ReadonlySet<string>): void {
+    const fields = this.groups.filter(({ id }) => ran.has(id)).flatMap((group) => group.fields);
+    for (const { id } of fields) {
+      const now = this.values.get(id);
+      for (const patch of this.#before.values()) {
+        // The new value may arrive before the robot's answer does.
+        if (patch.id === id && patch.value === 0 && now !== patch.sent) {
+          [patch.value, patch.row] = [now, this.#robotRow(id)];
+        }
+      }
+    }
+    const sent = new Set([...this.#before.values()].filter((p) => this.values.get(p.id) === p.sent).map((p) => p.id));
+    this.#robotValuesMoved();
+    this.#saveRobotValues((edit) =>
+      ran.has(edit.groupId) ? startAfterInit(edit, sent.has(edit.id) ? undefined : this.values.get(edit.id)) : edit,
+    );
+  }
+
+  /** Show what follows from the values at once, and store it a little later. */
+  #robotValuesMoved(): void {
+    this.#seen = withSeen(this.#seen, this.groups, this.values, this.#ran);
+    this.#robotValuesTimer ??= setTimeout(() => this.#saveRobotValues(), ROBOT_VALUES_MS);
+  }
+
+  /** Store what the robot changed itself since the last time, and the numbers seen, if there is anything new. */
+  #saveRobotValues(change = (edit: SavedEdit): SavedEdit => edit): void {
+    if (this.#robotValuesTimer === null) return;
+    clearTimeout(this.#robotValuesTimer);
+    this.#robotValuesTimer = null;
+    const old = this.#saved();
+    const edits = withRobotValues(
+      old.edits.map(change), this.groups, this.initial, this.values, Date.now(), this.#moved,
+    );
+    const seen = withSeen(old.seen, this.groups, this.values, this.#ran);
+    this.#moveInitial(old.edits, edits);
+    // Once storage failed, this page may not know the edits in it, so only a user edit tries again.
+    const same = edits.length === old.edits.length && edits.every((edit) => old.edits.includes(edit));
+    if (this.savedEditsStored && (!same || seen !== old.seen)) this.#storeSavedEdits(edits, seen);
+    else [this.savedEdits, this.#seen] = [edits, seen];
+  }
+
+  /** Count changes from where the rows did: those that got another start, and those that are gone. */
+  #moveInitial(before: readonly SavedEdit[], after: readonly SavedEdit[]): void {
+    const now = new Map(after.map((edit) => [edit.id, edit]));
+    const firsts = before
+      .map((edit): [string, WireValue] => [edit.id, (now.get(edit.id) ?? edit).first])
+      .filter(([id, first]) => this.initial.has(id) && this.initial.get(id) !== first);
+    if (firsts.length > 0) this.initial = new Map([...this.initial, ...firsts]);
+  }
+
+  #storeSavedEdits(edits: SavedEdit[], seen = this.#seenNow()): void {
     this.savedEdits = edits;
-    this.savedEditsStored = storeSavedEdits(this.#savedUrl, edits);
+    this.#seen = seen;
+    this.savedEditsStored = storeSavedEdits(this.#savedUrl, edits, seen);
+  }
+
+  /** Offline the values are old, and another tab may have stored newer numbers. */
+  #seenNow(): Seen {
+    const { seen } = this.#saved();
+    return this.state === "live" ? withSeen(seen, this.groups, this.values, this.#ran) : seen;
+  }
+
+  #stopWaitingForOpModes(): void {
+    if (this.#opModesTimer) clearTimeout(this.#opModesTimer);
+    this.#opModesTimer = null;
+    this.opModesLate = false;
   }
 
   #setStatus(id: string, status: FieldStatus): void {
@@ -531,7 +824,7 @@ export class RobotConnection {
   }
 
   #dropPending(): void {
-    if (this.#opModeRequest !== null) this.#opModeDone(this.#opModeRequest);
+    this.#forgetCommand();
     this.statuses = new Map(
       [...this.statuses].map(([id, status]): [string, FieldStatus] => [
         id,
@@ -542,18 +835,27 @@ export class RobotConnection {
     );
   }
 
+  #forgetCommand(): void {
+    if (this.#opModeRequest) this.#opModeDone(this.#opModeRequest.id);
+    this.#stopAsked = null;
+    this.opModeStoppedItself = false;
+  }
+
   /** A new robot, or the same one restarted: nothing old still holds (except initial baseline across brief drops). */
   #forgetRobot(preserveInitial = false): void {
     this.revision = 0;
     this.groups = [];
     this.values = new Map();
+    this.#moved = new Set();
+    this.#ran.clear();
     this.statuses = new Map();
     if (!preserveInitial) this.initial = new Map();
     this.hasOpModes = false;
     this.opModes = [];
     this.opMode = { name: null, status: "STOPPED" };
     this.opModeProblem = null;
-    if (this.#opModeRequest !== null) this.#opModeDone(this.#opModeRequest);
+    this.#forgetCommand();
+    this.#unreadable.clear();
     this.pose = null;
     this.entries = [];
     this.paths = [];
@@ -569,20 +871,21 @@ export class RobotConnection {
     const socket = this.#socket;
     this.#socket = null;
     this.#probes.clear();
+    this.#before.clear();
     if (!socket) return;
     socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
     socket.close();
   }
 
   #clearTimers(): void {
+    // What waits for this timer would be lost with it, so store it now.
+    this.#saveRobotValues();
     if (this.#retry) clearTimeout(this.#retry);
     if (this.#pinger) clearInterval(this.#pinger);
     for (const timer of this.#patchTimers.values()) clearTimeout(timer);
     this.#patchTimers.clear();
-    if (this.#rafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(this.#rafId);
-      this.#rafId = null;
-    }
+    this.#stopWaitingForOpModes();
+    this.#cancelFrame();
     this.#pendingTelemetry = null;
     this.#retry = this.#pinger = null;
   }

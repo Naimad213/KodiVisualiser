@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2027-01-01 | pre-release | pre-release | edited: offer the reset only for the user's own edits, never for what the robot's code changed.
+- 2027-01-01 | pre-release | pre-release | first, edited, reset: go back to what the saved edit started from, not to the first value seen.
+-->
 <script lang="ts">
   import { Check, LoaderCircle, Undo2 } from "@lucide/svelte";
   import type { ConfigField, WireValue } from "../protocol/messages";
@@ -43,13 +48,11 @@
 
   const pendingValue = $derived(status?.kind === "pending");
 
-  /** The value first seen from this robot, if the field has been edited since. */
-  const first = $derived(link.initial.get(field.id));
-  const edited = $derived(first !== undefined && first !== value);
-  /** The protocol cannot send null, so a value that started as null cannot be put back from here. */
-  const canReset = $derived(first !== undefined && first !== null);
+  /** What the field held before the user's own first edit; null if there is none, and null cannot be sent. */
+  const first = $derived(link.editOf(field.id)?.first ?? null);
+  const edited = $derived(first !== null && first !== value);
   const reset = () => {
-    if (first !== undefined && first !== null) link.patch(field.id, first);
+    if (first !== null) link.patch(field.id, first);
   };
 </script>
 
@@ -59,9 +62,9 @@
     {#if edited}
       <button
         class="reset"
-        disabled={!live || pendingValue || !canReset}
-        title={canReset ? `Back to ${first}` : "It started as null, which the app cannot send"}
-        aria-label={canReset ? `Reset ${name} to ${first}` : `${name} started as null and cannot be reset here`}
+        disabled={!live || pendingValue}
+        title="Back to {first}"
+        aria-label="Reset {name} to {first}"
         onclick={reset}
       >
         <Undo2 size={14} aria-hidden="true" />

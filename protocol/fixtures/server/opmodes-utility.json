@@ -1,0 +1,19 @@
+{
+  "type": "opModes",
+  "opModes": [
+    {
+      "name": "Drive",
+      "group": "Match",
+      "flavor": "TELEOP"
+    },
+    {
+      "name": "Test Gamepad",
+      "group": "$$$$$$$",
+      "flavor": "UTILITY"
+    }
+  ],
+  "active": {
+    "name": "Test Gamepad",
+    "status": "RUNNING"
+  }
+}

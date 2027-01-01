@@ -2,12 +2,15 @@
 MOD LOG
 - 2026-12-28 | c160190 | pre-release | savedCard, copy: show persisted browser edits with copy, reapply, and clear controls.
 - 2026-12-28 | 6caa45f | pre-release | offer, reapply, cancelReapply, savedCard: preview diff and require two-step confirm before resend.
+- 2027-01-01 | pre-release | pre-release | card, rows, gone, canUndo, copy, twoStep: one card with every saved or changed value as code for setConstants(), instead of two; Clear asks first, like Re-apply.
+- 2027-01-01 | pre-release | pre-release | .reapply, .changes: the list to send again set apart from the code.
+- 2027-01-01 | pre-release | pre-release | shownJava, selecting, copy: the code box keeps its text while some of it is selected, and says when that is not the newest.
 -->
 <script lang="ts">
+  import { flushSync, tick } from "svelte";
   import { ChevronRight, Copy, RotateCw, Send, Trash2, Undo2 } from "@lucide/svelte";
   import { socketUrl } from "../live/address";
-  import { changedFields, javaLines } from "../live/changes";
-  import { planReapply, savedChanges } from "../live/savedEdits";
+  import { planReapply } from "../live/savedEdits";
   import { useApp } from "./app.svelte";
   import mark from "../brand/kodikas-mark-magenta.svg";
   import ConfigField from "./ConfigField.svelte";
@@ -15,10 +18,14 @@ MOD LOG
   const app = useApp();
   const link = app.link;
 
-  const changes = $derived(changedFields(link.groups, link.initial, link.values));
-  const java = $derived(javaLines(changes));
-  /** Which box was copied last, and whether the browser let us. */
-  let copied = $state<{ box: "changes" | "saved"; ok: boolean } | null>(null);
+  /** The tallest the code gets before it scrolls, in lines. */
+  const MAX_LINES = 16;
+
+  const rows = $derived(link.currentValues);
+  const java = $derived(link.setupJava);
+  const live = $derived(link.state === "live");
+  /** Whether the browser let us copy, for a moment after the click. */
+  let copied = $state<{ ok: boolean } | null>(null);
 
   // Until the first connect, the saved edits are those of the address at the top.
   $effect(() => {
@@ -26,63 +33,115 @@ MOD LOG
     if (url) link.showSavedEdits(url);
   });
 
-  const savedEdits = $derived(link.savedEdits);
-  const savedJava = $derived(javaLines(savedChanges(savedEdits)));
-  /** The box of live changes already offers an edit when it lists the same value. */
-  const showSaved = $derived.by(() => {
-    const listed = new Map(changes.map((change) => [change.field.id, change.value]));
-    return savedEdits.some((edit) => listed.get(edit.id) !== edit.value);
-  });
-  const plan = $derived(planReapply(savedEdits, link.groups, link.values));
+  const plan = $derived(planReapply(link.savedEdits, link.groups, link.values));
+  /** Rows whose field the robot's code no longer has, or that it can no longer hold. */
+  const gone = $derived(
+    live && link.groups.length > 0
+      ? plan.missing.length + rows.filter((row) => row.byRobot && !link.values.has(row.id)).length
+      : 0,
+  );
+  /** Null cannot be sent, so an edit of a value that started as null stays. */
+  const canUndo = $derived(
+    live && rows.some((row) => !row.byRobot && row.first !== null && link.values.has(row.id)),
+  );
 
   /** What the user sees before sending. Confirming holds only for exactly this. */
-  const offer = $derived(
-    JSON.stringify([link.state, plan.send.map(({ edit, now, saved }) => [edit.id, now, saved])]),
+  const sendOffer = $derived(
+    JSON.stringify(["send", link.state, plan.send.map(({ edit, now, saved }) => [edit.id, now, saved])]),
   );
+  /** The same for deleting. Without the robot's own numbers, which may change faster than anyone can confirm. */
+  const clearOffer = $derived(
+    JSON.stringify(["clear", link.state, rows.map((row) => [row.id, row.byRobot ? null : row.value])]),
+  );
+  /** The offer that waits for its second click; one at a time. */
   let confirming = $state<string | null>(null);
-  const confirmed = $derived(confirming === offer);
+  const sending = $derived(confirming === sendOffer);
+  const clearing = $derived(confirming === clearOffer);
   // Forget it for good, so it does not come back when the old values do.
   $effect(() => {
-    if (confirming !== offer) confirming = null;
+    if (!sending && !clearing) confirming = null;
   });
   let reapplyButton = $state<HTMLButtonElement>();
+  let clearButton = $state<HTMLButtonElement>();
 
-  function reapply(event: MouseEvent) {
-    if (!confirmed) {
+  /** The first click only asks. */
+  function twoStep(event: MouseEvent, offer: string, run: () => void) {
+    if (confirming !== offer) {
       confirming = offer;
       return;
     }
     // The second half of a double-click is not an answer.
     if (event.detail > 1) return;
     confirming = null;
+    run();
+  }
+
+  function reapply() {
     for (const { edit } of plan.send) link.patch(edit.id, edit.value);
   }
 
-  function cancelReapply() {
+  function cancel(button: HTMLButtonElement | undefined) {
     confirming = null;
     // The Cancel button goes away, so the focus needs a place.
-    reapplyButton?.focus();
+    button?.focus();
   }
+
+  let card = $state<HTMLElement>();
+  let code = $state<HTMLTextAreaElement>();
+  let copyButton = $state<HTMLButtonElement>();
+
+  // The robot's answer can take away the button that was just used, or the whole card.
+  $effect.pre(() => {
+    void [rows, plan, sending, clearing, canUndo];
+    const focused = document.activeElement;
+    if (!focused || !card?.contains(focused)) return;
+    const panel = card.closest<HTMLElement>('[role="tabpanel"]');
+    void tick().then(() => {
+      if (focused.isConnected && !focused.matches(":disabled")) return;
+      // Not if the user has moved on meanwhile.
+      if (document.activeElement !== document.body && document.activeElement !== focused) return;
+      (copyButton?.isConnected ? copyButton : panel)?.focus();
+    });
+  });
+
+  /** The code in the box. It stands still while some of it is selected, or a new number would undo the selection. */
+  let shownJava = $state("");
+  const selecting = () =>
+    code !== undefined && document.activeElement === code && code.selectionStart !== code.selectionEnd;
+
+  function showNewest() {
+    shownJava = java;
+  }
+
+  function selectionGone() {
+    showNewest();
+    // Ctrl+C would not copy the code any more.
+    if (copied?.ok === false) copied = null;
+  }
+
+  $effect.pre(() => {
+    void java;
+    if (!selecting()) showNewest();
+  });
 
   /** The clipboard API needs https; the robot's page is plain http, so fall back to selecting the text. */
-  async function copy(event: MouseEvent & { currentTarget: HTMLElement }, box: "changes" | "saved", text: string) {
-    const area = event.currentTarget.closest("section")?.querySelector("textarea");
+  async function copy() {
     let ok = true;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(java);
     } catch {
-      area?.focus();
-      area?.select();
+      // The box may still show older text.
+      flushSync(showNewest);
+      code?.focus();
+      code?.select();
       ok = document.execCommand("copy");
+      // Selecting scrolls to the end of the longest line.
+      code?.scrollTo(0, 0);
+      // Leaving the box lets it follow the values again.
+      if (ok) copyButton?.focus();
     }
-    copied = { box, ok };
+    copied = { ok };
     setTimeout(() => (copied = null), 2500);
-  }
-
-  function resetAll() {
-    for (const change of changes) {
-      if (change.initial !== null) link.patch(change.field.id, change.initial);
-    }
   }
 
   let search = $state("");
@@ -109,73 +168,112 @@ MOD LOG
   });
 </script>
 
-{#snippet copyStatus(box: "changes" | "saved")}
-  <span class="hint" role="status">
-    {#if copied?.box === box}{copied.ok ? "Copied." : "Press Ctrl+C to copy the selected text."}{/if}
-  </span>
-{/snippet}
+<svelte:document
+  onselectionchange={() => {
+    if (!selecting()) selectionGone();
+  }}
+/>
 
-{#snippet savedCard()}
-  {#if showSaved}
-    <section class="changes saved" aria-label="Saved edits">
-      <h2 class="plain">Saved edits ({savedEdits.length})</h2>
-      <p class="hint">
-        The robot confirmed these edits, but it loses them when it restarts. Copy them into your Java code to keep them.
-        {#if !link.savedEditsStored}This browser could not store them, so they are gone when you close or reload this page.{/if}
-        {#if savedEdits.some((edit) => edit.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
-      </p>
-      <p class="hint">Edits are kept per address. Another robot with the same address shows them too, so check that this is the right robot.</p>
-      <textarea readonly rows={Math.min(6, savedEdits.length)} value={savedJava} aria-label="Saved edits as Java"></textarea>
-      <p class="hint">
-        {#if link.state !== "live"}
-          Connect to the robot to apply them again.
-        {:else}
-          {#if plan.already.length > 0}{plan.already.length} {plan.already.length === 1 ? "is" : "are"} already on the robot.{/if}
-          {#if plan.missing.length > 0}{plan.missing.length} no longer {plan.missing.length === 1 ? "exists" : "exist"} there, or cannot hold the saved value.{/if}
-        {/if}
-      </p>
-      {#if link.state === "live" && plan.send.length > 0}
-        <p id="resend-title">Re-apply changes {plan.send.length} {plan.send.length === 1 ? "value" : "values"} on the robot:</p>
+{#if link.groups.length > 0}
+  <div class="search">
+    <label>
+      <span class="visually-hidden">Search config values</span>
+      <input type="search" bind:value={search} placeholder="Search by class or field" autocomplete="off" />
+    </label>
+    {#if !live}
+      <p class="hint" role="status">Disconnected. These are the last values received.</p>
+    {/if}
+  </div>
+{/if}
+
+<!-- Outside the blocks around it, so a reconnect does not rebuild it under the user's hands. -->
+{#if rows.length > 0}
+  <section class="changes" aria-labelledby="values-title" bind:this={card}>
+    <h2 class="plain" id="values-title">Your values ({rows.length})</h2>
+    <p class="hint">
+      {#if link.savedEditsStored}Kept in this browser.{:else}This browser could not keep them: they are gone when you close this page.{/if}
+      Paste the code into <code>setConstants()</code> in your robot code.
+    </p>
+    <textarea
+      class="code"
+      bind:this={code}
+      readonly
+      wrap="off"
+      spellcheck="false"
+      rows={Math.min(MAX_LINES, shownJava.split("\n").length)}
+      value={shownJava}
+      onblur={selectionGone}
+      aria-label="Your values as Java code"
+    ></textarea>
+    {#if rows.some((row) => row.type === "enum")}
+      <p class="hint">Enum lines are comments. Finish them by hand.</p>
+    {/if}
+    {#if gone > 0}
+      <p class="hint">{gone} saved {gone === 1 ? "value does" : "values do"} not fit the robot's code any more.</p>
+    {/if}
+    <div class="row">
+      <button class="btn primary" bind:this={copyButton} onclick={copy}>
+        <Copy size={15} aria-hidden="true" /> Copy code
+      </button>
+      <button class="btn" disabled={!canUndo} onclick={() => link.resetEdits()}>
+        <Undo2 size={15} aria-hidden="true" /> Undo my edits
+      </button>
+      <button
+        class="btn"
+        class:primary={clearing}
+        bind:this={clearButton}
+        onclick={(event) => twoStep(event, clearOffer, () => link.clearSavedEdits())}
+      >
+        <Trash2 size={15} aria-hidden="true" />
+        {#if clearing}Delete {rows.length} {rows.length === 1 ? "value" : "values"}{:else}Clear{/if}
+      </button>
+      {#if clearing}
+        <button class="btn" onclick={() => cancel(clearButton)}>Cancel</button>
+      {/if}
+      <span class="hint" role="status">
+        {#if copied}{copied.ok ? "Copied." : "Press Ctrl+C to copy the selected text."}{/if}
+        {#if shownJava !== java}The values changed. Copy code has the newest.{/if}
+      </span>
+    </div>
+
+    <!-- Last, so that no other button moves under the mouse when it goes away. -->
+    {#if live && plan.send.length > 0}
+      <div class="reapply">
+        <p id="resend-title">
+          The robot has other values for {plan.send.length} of your edits:
+        </p>
         <ul class="resend" aria-labelledby="resend-title">
           {#each plan.send as { edit, name, now, saved } (edit.id)}
             <li><strong>{name}</strong> <span>now {now}, saved {saved}</span></li>
           {/each}
         </ul>
-      {/if}
-      <div class="row">
-        <button class="btn" onclick={(event) => copy(event, "saved", savedJava)}>
-          <Copy size={15} aria-hidden="true" /> Copy as Java
-        </button>
-        <button
-          class="btn"
-          class:primary={confirmed}
-          bind:this={reapplyButton}
-          disabled={link.state !== "live" || plan.send.length === 0}
-          onclick={reapply}
-        >
-          {#if confirmed}
-            <Send size={15} aria-hidden="true" /> Send {plan.send.length} {plan.send.length === 1 ? "value" : "values"}
-          {:else}
-            <RotateCw size={15} aria-hidden="true" /> Re-apply to robot
+        <p class="hint">Another robot with the same address shows these too. Check that this is the right one.</p>
+        <div class="row">
+          <button
+            class="btn"
+            class:primary={sending}
+            bind:this={reapplyButton}
+            onclick={(event) => twoStep(event, sendOffer, reapply)}
+          >
+            {#if sending}
+              <Send size={15} aria-hidden="true" /> Send {plan.send.length} {plan.send.length === 1 ? "value" : "values"}
+            {:else}
+              <RotateCw size={15} aria-hidden="true" /> Re-apply to robot
+            {/if}
+          </button>
+          {#if sending}
+            <button class="btn" onclick={() => cancel(reapplyButton)}>Cancel</button>
           {/if}
-        </button>
-        {#if confirmed}
-          <button class="btn" onclick={cancelReapply}>Cancel</button>
-        {/if}
-        <button class="btn" onclick={() => link.clearSavedEdits()}>
-          <Trash2 size={15} aria-hidden="true" /> Clear
-        </button>
-        {@render copyStatus("saved")}
+        </div>
       </div>
-    </section>
-  {/if}
-{/snippet}
+    {/if}
+  </section>
+{/if}
 
 {#if link.groups.length === 0}
-  {@render savedCard()}
   <div class="empty">
     <img src={mark} alt="" width="29" height="43" />
-    {#if link.state === "live"}
+    {#if live}
       <p>The robot has no <code>@Config</code> values.</p>
       <p class="hint">Add <code>@Config</code> to a class with <code>public static</code> fields that are not <code>final</code>, then deploy again.</p>
     {:else}
@@ -184,39 +282,6 @@ MOD LOG
     {/if}
   </div>
 {:else}
-  <div class="search">
-    <label>
-      <span class="visually-hidden">Search config values</span>
-      <input type="search" bind:value={search} placeholder="Search by class or field" autocomplete="off" />
-    </label>
-    {#if link.state !== "live"}
-      <p class="hint" role="status">Disconnected. These are the last values received.</p>
-    {/if}
-  </div>
-
-  {#if changes.length > 0}
-    <section class="changes" aria-label="Changed values">
-      <h2 class="plain">{changes.length} {changes.length === 1 ? "value" : "values"} changed</h2>
-      <p class="hint">
-        Edits made here are lost when the robot restarts. Copy them as Java to keep them.
-        {#if changes.some((c) => c.initial === null)}A value that started as null cannot be reset here.{/if}
-        {#if changes.some((c) => c.field.type === "enum")}Enum changes are comments: add the enum's class name.{/if}
-      </p>
-      <textarea readonly rows={Math.min(6, changes.length)} value={java} aria-label="Changed values as Java"></textarea>
-      <div class="row">
-        <button class="btn" onclick={(event) => copy(event, "changes", java)}>
-          <Copy size={15} aria-hidden="true" /> Copy as Java
-        </button>
-        <button class="btn" disabled={link.state !== "live"} onclick={resetAll}>
-          <Undo2 size={15} aria-hidden="true" /> Reset all
-        </button>
-        {@render copyStatus("changes")}
-      </div>
-    </section>
-  {/if}
-
-  {@render savedCard()}
-
   {#each shown as group (group.id)}
     {@const open = search !== "" || !closed.has(group.id)}
     <section>
@@ -277,13 +342,23 @@ MOD LOG
     background: var(--live-soft);
   }
 
-  /* Not what the robot has now, so not in the live color. */
-  .changes.saved {
-    background: var(--ground);
+  .changes,
+  .reapply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reapply {
+    display: grid;
+    gap: 0.45rem;
+    margin-top: 0.25rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--line-strong);
   }
 
   .changes textarea {
     width: 100%;
+    /* Always there, so its height is part of the box and it never covers the last line. */
+    overflow-x: scroll;
     resize: vertical;
     padding: 0.4rem 0.5rem;
     border: 1px solid var(--line-strong);

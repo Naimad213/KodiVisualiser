@@ -2,6 +2,7 @@
  * MOD LOG
  * - 2026-12-28 | dc6a35d | pre-release | GAMEPAD_BUTTONS, GamepadMessage, ServerMessage: add gamepad, gamepadRelease, gamepadStatus, and hello features.
  * - 2026-12-28 | e821358 | pre-release | GamepadMessage: add sender clock field t and document 200 ms late-frame rule.
+ * - 2027-01-01 | pre-release | pre-release | OpModeFlavor: add UTILITY, for the OpModes SDK 12 brings along.
  */
 /**
  * Protocol version 1 between the app and the robot (or the mock server).
@@ -41,7 +42,8 @@ export type ErrorCode =
   | 'unknown_opmode' | 'bad_state' | 'unsupported';
 
 export type OpModeStatus = 'INIT' | 'RUNNING' | 'STOPPED';
-export type OpModeFlavor = 'TELEOP' | 'AUTONOMOUS';
+/** SDK 12 has OpModes of its own that are `UTILITY`. The app leaves out a flavor it does not know. */
+export type OpModeFlavor = 'TELEOP' | 'AUTONOMOUS' | 'UTILITY';
 export interface OpModeEntry { name: string; group: string; flavor: OpModeFlavor }
 /** The OpMode that is initialised or running; `name` is null when none is. */
 export interface ActiveOpMode { name: string | null; status: OpModeStatus }

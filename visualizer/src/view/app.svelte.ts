@@ -3,6 +3,7 @@
  * - 2026-12-28 | 95848eb | pre-release | importPath, useRobotPath: replace path in one undo step from Java or robot points.
  * - 2026-12-28 | 2979949 | pre-release | gamepad, constructor: wire BrowserGamepad to connection and shut off on teardown.
  * - 2026-12-28 | 6caa45f | pre-release | RobotPathResult, useRobotPath: return startMoved and user-facing summary text.
+ * - 2027-01-01 | pre-release | pre-release | start, connect, constructor: go on without the saved address when storage is blocked, and store what is waiting when the page is left.
  */
 /** What the whole interface shares: the path, its simulated run and the robot. */
 import { getContext, setContext } from "svelte";
@@ -128,10 +129,20 @@ export class AppState {
 
   constructor() {
     $effect(() => () => this.gamepad.turnOff());
+    $effect(() => {
+      const left = () => this.link.saveNow();
+      window.addEventListener("pagehide", left);
+      return () => window.removeEventListener("pagehide", left);
+    });
   }
 
   start(): void {
-    const saved = localStorage.getItem(ADDRESS_KEY);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(ADDRESS_KEY);
+    } catch {
+      // Storage is blocked, so there is no saved address.
+    }
     this.address = saved?.trim() ? saved : defaultAddress(window.location);
     if (connectsOnLoad(window.location, saved)) {
       this.connect();
@@ -145,10 +156,11 @@ export class AppState {
       this.link.problem = "Type the robot's address, such as 192.168.43.1.";
       return;
     }
-    if (this.address === defaultAddress(window.location)) {
-      localStorage.removeItem(ADDRESS_KEY);
-    } else {
-      localStorage.setItem(ADDRESS_KEY, this.address);
+    try {
+      if (this.address === defaultAddress(window.location)) localStorage.removeItem(ADDRESS_KEY);
+      else localStorage.setItem(ADDRESS_KEY, this.address);
+    } catch {
+      // Private windows can refuse storage; the address then lasts until the page closes.
     }
     this.link.connect(url);
   }

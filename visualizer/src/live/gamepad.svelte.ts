@@ -2,6 +2,7 @@
  * MOD LOG
  * - 2026-12-28 | 2979949 | pre-release | BrowserGamepad: poll browser controller, enforce centring, and auto-stop on focus or link loss.
  * - 2026-12-28 | e821358 | pre-release | #poll, #answered, #send: probe link RTT and shut off on slow or stale answers.
+ * - 2027-01-01 | pre-release | pre-release | message, #controllerProblem, #showHeld: say what to do about a Driver Station controller, what is not at rest, and a controller or browser that cannot be used.
  */
 /**
  * Drives gamepad 1 or 2 of the robot from a controller on this computer.
@@ -14,7 +15,7 @@
  */
 import type { GamepadId, GamepadSlotState, GamepadValues } from "../protocol/messages";
 import type { RobotConnection } from "./connection.svelte";
-import { NEUTRAL, isNeutral, readStandard, sameValues, shortName, type PadLike } from "./gamepadMap";
+import { NEUTRAL, held, isNeutral, readStandard, sameValues, shortName, type PadLike } from "./gamepadMap";
 
 const POLL_MS = 20;
 /** A held value is repeated this often; the robot lets go after 300 ms of silence. */
@@ -29,11 +30,16 @@ const TOO_SLOW_MS = 500;
 const LOST_MS = 250;
 /** How often to look for controllers while the page only offers them. */
 const SCAN_MS = 100;
+/** How often the shown travel of a held stick follows it, so that it can be read, and read out. */
+const HELD_MS = 500;
 
 export const CENTRE_TEXT = "Centre the sticks and release all buttons to start";
 export const SLOW_TEXT = "Waiting: the robot answers too slowly";
 const TOO_SLOW_TEXT = "Turned off: the connection is too slow to drive.";
 export const CONNECT_TEXT = "Connect a controller by USB or Bluetooth and press a button on it";
+const INSECURE_TEXT =
+  `${CONNECT_TEXT}. If none shows up, open this page in Chrome or Edge: other browsers may hide controllers from a page without https.`;
+const BLOCKED_TEXT = "This browser does not let this page read controllers. Try Chrome or Edge.";
 
 /** The parts of the browser's `Gamepad` used here. */
 interface BrowserPad extends PadLike {
@@ -49,6 +55,8 @@ export interface GamepadPage {
   /** Run again and again until the returned function is called. */
   every(ms: number, run: () => void): () => void;
   getGamepads(): readonly (BrowserPad | null)[];
+  /** The page came over https or from this computer. */
+  readonly secure: boolean;
   window: EventTarget;
   document: EventTarget & { readonly hidden: boolean; hasFocus(): boolean };
 }
@@ -60,6 +68,7 @@ const browserPage = (): GamepadPage => ({
     return () => clearInterval(timer);
   },
   getGamepads: () => navigator.getGamepads(),
+  secure: window.isSecureContext,
   window,
   document,
 });
@@ -91,6 +100,11 @@ export class BrowserGamepad {
 
   /** The robot answers, but not yet quickly enough to start. */
   #slow = $state(false);
+  /** What is not at rest while that is waited for, or null. */
+  #held = $state<string | null>(null);
+  #heldAt = -Infinity;
+  /** `reason` is about the controllers here, which may have changed since. */
+  #aboutController = $state(false);
   #picked = $state.raw<Controller | null>(null);
   #touched = $state.raw<Controller | null>(null);
 
@@ -109,14 +123,16 @@ export class BrowserGamepad {
   /** The state in words. */
   message: string = $derived.by(() => {
     if (this.state === "off") {
-      const hint = this.blocked || this.pads.length > 0 ? null : CONNECT_TEXT;
-      return [this.reason, hint === this.reason ? null : hint].filter(Boolean).join(" ") || "Off";
+      const reason = this.#aboutController ? null : this.reason;
+      return [reason, this.#controllerProblem()].filter(Boolean).join(" ") || "Off";
     }
     if (this.status === "driverStation") {
-      return `Not in use: a gamepad at the Driver Station has gamepad ${this.id}`;
+      const other = this.id === 1 ? 2 : 1;
+      return `Not in use: a controller at the Driver Station has gamepad ${this.id}. Unplug it there, or turn this off and choose Gamepad ${other}.`;
     }
     if (this.status === "noOpMode") return "Waiting: no OpMode is initialized or running";
     if (this.state === "centring" && this.#slow) return SLOW_TEXT;
+    if (this.state === "centring" && this.#held) return `${this.#held}. Let go of everything to start.`;
     return this.state === "centring" ? CENTRE_TEXT : `On: driving gamepad ${this.id}`;
   });
 
@@ -163,8 +179,10 @@ export class BrowserGamepad {
     if (this.state !== "off") return;
     this.#scan();
     const refusal = this.#refusal();
-    if (refusal) {
-      this.reason = refusal;
+    const problem = refusal ? null : this.#controllerProblem();
+    this.#aboutController = problem !== null;
+    if (refusal || problem) {
+      this.reason = refusal ?? problem;
       return;
     }
     const page = this.#page();
@@ -173,6 +191,7 @@ export class BrowserGamepad {
     this.status = null;
     this.reason = null;
     this.#sent = null;
+    this.#held = null;
     this.#lastPoll = this.#sentAt = page.now();
     this.#askedAt = -Infinity;
     this.#quick = this.#slow = false;
@@ -197,10 +216,15 @@ export class BrowserGamepad {
   #refusal(): string | null {
     if (this.#link.state !== "live") return "Connect to the robot first.";
     if (!this.#link.hasGamepad) return "This robot does not take a gamepad from the browser.";
-    if (this.blocked) return "This browser does not let this page read controllers. Try Chrome or Edge.";
-    if (!this.chosen) return CONNECT_TEXT;
+    return null;
+  }
+
+  /** Why no controller here can be used. Shown before the click too. */
+  #controllerProblem(): string | null {
+    if (this.blocked) return BLOCKED_TEXT;
+    if (!this.chosen) return this.#page().secure ? CONNECT_TEXT : INSECURE_TEXT;
     if (!this.chosen.standard) {
-      return `${this.chosen.name} cannot be used: the browser does not know its button layout.`;
+      return `${this.chosen.name} cannot be used: the browser does not know its button layout. Some Logitech controllers have an X/D switch: set it to X.`;
     }
     return null;
   }
@@ -257,10 +281,21 @@ export class BrowserGamepad {
       if (this.state === "centring" && this.status === "yours" && this.#quick && isNeutral(values)) {
         this.state = "on";
       }
+      this.#showHeld(pad, now);
       this.#send(this.state === "on" ? values : NEUTRAL, now);
     } catch {
       this.#off("Turned off: the controller could not be read.");
     }
+  }
+
+  #showHeld(pad: BrowserPad, now: number): void {
+    const items = this.state === "centring" ? held(pad) : [];
+    const text = items.join(", ") || null;
+    const names = (from: string | null) => from?.replace(/ is at -?[\d.]+/g, "");
+    // The numbers move with every reading; the rest is shown at once.
+    if (text === this.#held || (names(text) === names(this.#held) && now - this.#heldAt < HELD_MS)) return;
+    this.#held = text;
+    this.#heldAt = now;
   }
 
   #answered(t: number): void {
@@ -321,6 +356,7 @@ export class BrowserGamepad {
     // First, because sending can end the connection and come back here.
     this.state = "off";
     this.reason = reason;
+    this.#aboutController = false;
     this.status = null;
     this.#bound = null;
     this.#asked = [];

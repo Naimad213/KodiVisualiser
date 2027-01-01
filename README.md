@@ -42,7 +42,7 @@ public class DriveTuning {
 If your project already uses FTC Dashboard's `@Config` or Panels' `@Configurable`, those classes show up automatically too.
 
 > [!TIP]
-> Copy changed values into your Java code before you restart the robot, because live edits are lost on restart. The browser keeps the last edits the robot confirmed, so you can still copy them or apply them again from the **Config** tab.
+> The robot forgets live edits when it restarts. The **Your values** card in the **Config** tab keeps every changed value in your browser and writes it as Java: press **Copy code** and paste it into `setConstants()`. For KodiPursuit that is `KodiConfig.applyPursuitConstants(...)` and `KodiConfig.applyTolerance(...)` with your numbers filled in. After a restart the card can also send your own edits to the robot again.
 
 ### 2. Send the robot's pose and telemetry
 
@@ -70,8 +70,8 @@ Deploy your code, connect your laptop to the robot's Wi-Fi, and open `http://192
   confirms it. Classes marked with this library's `@Config`, FTC Dashboard's
   `@Config` or Panels' `@Configurable` all show up, so existing classes such as
   KodiPursuit's `KodiConfig` need no changes.
-* See which values you changed, reset one or all of them, and copy the changes as
-  Java lines, since an edit made while testing is lost when the robot restarts.
+* See all changed values in one card, kept in the browser after a restart, and copy
+  them as Java for `setConstants()`. Undo your own edits one by one or together.
 * Choose an OpMode, initialize it, start it and stop it from the app, with its
   status shown, like the Driver Hub.
 * Place `goTo` waypoints and watch how the pursuit follower drives them, with its

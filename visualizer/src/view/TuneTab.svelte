@@ -1,3 +1,8 @@
+<!--
+MOD LOG
+- 2027-01-01 | pre-release | pre-release | sendToRobot, sent: say what the robot answered, not only that the values went out.
+- 2027-01-01 | pre-release | pre-release | .result: long text wraps beside an icon that keeps its size.
+-->
 <script lang="ts">
   import { CircleAlert, CircleCheck, Circle, Download, Square, Trash2, Upload } from "@lucide/svelte";
   import { filterFacts } from "../pursuit/kalman";
@@ -114,14 +119,37 @@
     return { ok: true, text: `Judged as: ${KIND_NAMES[app.judgedAs].toLowerCase()}.` };
   });
 
-  function sendToRobot() {
-    const sent = app.pushToRobot();
-    sentNote = sent === 1 ? "Sent 1 value." : `Sent ${sent} values.`;
-  }
-  let sentNote = $state("");
+  type PursuitName = (typeof app.differing)[number];
+  /** The values sent last, until the plan changes. */
+  let sentNames = $state.raw<PursuitName[]>([]);
   $effect(() => {
-    void app.differing.length;
-    sentNote = "";
+    void pursuit;
+    sentNames = [];
+  });
+
+  function sendToRobot() {
+    const names = app.differing;
+    app.pushToRobot();
+    sentNames = names;
+  }
+
+  /** What became of them; null once the robot's answers are no longer known. */
+  const sent = $derived.by(() => {
+    const answers = sentNames.map((name) => {
+      const held = app.robotPursuit?.[name];
+      return { name, status: held && link.statuses.get(held.id) };
+    });
+    if (answers.length === 0 || answers.some(({ status }) => !status)) return null;
+    const count = `${answers.length} ${answers.length === 1 ? "value" : "values"}`;
+    const refused = answers.flatMap(({ name, status }) =>
+      status?.kind === "error" ? [{ name, why: status.message }] : [],
+    );
+    if (refused.length > 0) {
+      const why = [...new Set(refused.map((r) => r.why))].join(" ");
+      return { ok: false, text: `Not saved on the robot: ${refused.map((r) => r.name).join(", ")}. ${why}` };
+    }
+    const waiting = answers.some(({ status }) => status?.kind === "pending");
+    return { ok: true, text: waiting ? `Sending ${count}...` : `Sent ${count}.` };
   });
 </script>
 
@@ -306,7 +334,11 @@
         <Upload size={15} aria-hidden="true" /> Send the plan's
       </button>
     </div>
-    {#if sentNote}<p class="hint" role="status">{sentNote}</p>{/if}
+    {#if sent?.ok}
+      <p class="hint" role="status">{sent.text}</p>
+    {:else if sent}
+      <p class="result bad" role="alert"><CircleAlert size={17} aria-hidden="true" /> {sent.text}</p>
+    {/if}
   {/if}
 </section>
 
@@ -355,9 +387,16 @@
 
   .result {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.4rem;
     font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  /* Level with the first line when the text wraps. */
+  .result :global(svg) {
+    flex: none;
+    margin-top: 0.12rem;
   }
 
   .result.bad {
