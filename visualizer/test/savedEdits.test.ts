@@ -6,11 +6,13 @@ import {
   currentValues,
   loadSaved,
   loadedAgain,
+  prunePatched,
   setConstantsRan,
   loadSavedEdits,
   planReapply,
   storeSavedEdits,
   withConfirmed,
+  withPatched,
   withRobotValues,
   withSeen,
   type SavedEdit,
@@ -247,7 +249,40 @@ describe("the numbers seen", () => {
     expect(ran(new Map(), at(0.7, 0, 1.5), [own("hV", 0.7)])).toBe(false);
     expect(ran(new Map(), at(0.7, 0, 1.5), [own("hV", 0.9)])).toBe(true);
     expect(ran(new Map(), at(0.7, 0, 1.5), [{ ...own("hV", 0.7), byRobot: true }])).toBe(true);
+    // Pre-Init browser patches do not count as setConstants(), even after edits are cleared or undone.
+    expect(
+      setConstantsRan(group, new Map(), at(0.7, 0, 1.5), [], {}, {
+        "x.KodiConfig/hV": 0.7,
+        "x.KodiConfig/targetT": 1.5,
+      }),
+    ).toBe(false);
+    expect(
+      setConstantsRan(group, new Map(), at(0.7, 1, 1.5), [], {}, {
+        "x.KodiConfig/hV": 0.7,
+      }),
+    ).toBe(true);
     expect(setConstantsRan(drive(field("hV"), field("hA")), new Map(), new Map([["a.Drive/hV", 1], ["a.Drive/hA", 1]]), [])).toBe(false);
+  });
+
+  it("records and prunes pre-Init browser patches on KodiConfig call arguments", () => {
+    const group = kodi("hV", "hA", "timeoutSec");
+    const empty = new Set<string>();
+    const ran = new Set(["x.KodiConfig"]);
+    const one = withPatched({}, group, "x.KodiConfig/hV", 0.7, empty);
+    expect(one).toEqual({ "x.KodiConfig/hV": 0.7 });
+    // Ignores non-call arguments, values after setConstants() ran, and unchanged values.
+    expect(withPatched(one, group, "x.KodiConfig/timeoutSec", 10, empty)).toBe(one);
+    expect(withPatched(one, group, "x.KodiConfig/hA", 1, ran)).toBe(one);
+    expect(withPatched(one, group, "x.KodiConfig/hV", 0.7, empty)).toBe(one);
+    // Patching back to 0 removes the entry.
+    expect(withPatched(one, group, "x.KodiConfig/hV", 0, empty)).toEqual({});
+    const two = withPatched(one, group, "x.KodiConfig/hA", 1, empty);
+    // Pruning clears entries that are 0 on the robot, or all call arguments once setConstants() ran.
+    expect(prunePatched(two, [group], new Map([["x.KodiConfig/hV", 0.7], ["x.KodiConfig/hA", 1]]), empty)).toBe(two);
+    expect(prunePatched(two, [group], new Map([["x.KodiConfig/hV", 0], ["x.KodiConfig/hA", 1]]), empty)).toEqual({
+      "x.KodiConfig/hA": 1,
+    });
+    expect(prunePatched(two, [group], new Map([["x.KodiConfig/hV", 0.7], ["x.KodiConfig/hA", 1]]), ran)).toEqual({});
   });
 
   it("tells KodiConfig that was loaded again from a value set to 0", () => {
@@ -321,18 +356,26 @@ describe("storage", () => {
 
   it("keeps the numbers seen next to the edits, also without any, and checks them", () => {
     const seen = { "x.KodiConfig/hV": 0.7 };
+    const patched = { "x.KodiConfig/hA": 1.2 };
     storeSavedEdits(ROBOT, [edit("kP")], seen);
-    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen });
+    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen, patched: {} });
     storeSavedEdits(ROBOT, []);
-    expect(loadSaved(ROBOT)).toEqual({ edits: [], seen });
-    expect(loadSaved(MOCK)).toEqual({ edits: [], seen: {} });
+    expect(loadSaved(ROBOT)).toEqual({ edits: [], seen, patched: {} });
+    storeSavedEdits(ROBOT, [], {}, patched);
+    expect(loadSaved(ROBOT)).toEqual({ edits: [], seen: {}, patched });
+    expect(loadSaved(MOCK)).toEqual({ edits: [], seen: {}, patched: {} });
     const robots = [
-      { address: ROBOT, edits: [edit("kP")], seen: { a: 1, b: "2", c: 0, d: null } },
-      { address: MOCK, edits: [edit("kP")], seen: [3] },
+      {
+        address: ROBOT,
+        edits: [edit("kP")],
+        seen: { a: 1, b: "2", c: 0, d: null },
+        patched: { a: 1.5, b: "2", c: 0, d: null },
+      },
+      { address: MOCK, edits: [edit("kP")], seen: [3], patched: [4] },
     ];
     stored.set(KEY, JSON.stringify({ version: 1, robots }));
-    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen: { a: 1, c: 0 } });
-    expect(loadSaved(MOCK).edits).toEqual([edit("kP")]);
+    expect(loadSaved(ROBOT)).toEqual({ edits: [edit("kP")], seen: { a: 1, c: 0 }, patched: { a: 1.5 } });
+    expect(loadSaved(MOCK)).toEqual({ edits: [edit("kP")], seen: {}, patched: {} });
   });
 
   it("drops the robot that was saved to longest ago", () => {

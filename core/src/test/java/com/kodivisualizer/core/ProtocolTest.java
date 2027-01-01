@@ -211,6 +211,11 @@ public class ProtocolTest {
         assertSame("server/opmodes-idle.json", Messages.opModes(
                 new ArrayList<OpModeControl.Entry>(),
                 new OpModeControl.State("", OpModeControl.Status.STOPPED)));
+        List<OpModeControl.Entry> utilityOpModes = Arrays.asList(
+                new OpModeControl.Entry("Drive", "Match", "TELEOP"),
+                new OpModeControl.Entry("Test Gamepad", "$$$$$$$", "UTILITY"));
+        assertSame("server/opmodes-utility.json", Messages.opModes(utilityOpModes,
+                new OpModeControl.State("Test Gamepad", OpModeControl.Status.RUNNING)));
         assertSame("server/opmode-result-ok.json", Messages.opModeResult(9, null, null));
         assertSame("server/opmode-result-error.json",
                 Messages.opModeResult(10, ErrorCode.BAD_STATE, "Initialize an OpMode first."));

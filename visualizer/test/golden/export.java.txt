@@ -14,6 +14,6 @@ KodiConfig.glideDecelStrafe = 3000;
 KodiVisualizer.startAt(1422, 203, 90);
 
 // Millimeters and degrees from the start pose.
-follower.goTo(600, 600, 90)
+bot.kodiPursuit.goTo(600, 600, 90)
         .goTo(0.123, 1200)
         .execute();

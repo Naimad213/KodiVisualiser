@@ -6,6 +6,7 @@
  * - 2027-01-01 | pre-release | pre-release | withSeen, loadSaved, storeSavedEdits: keep the last numbers seen for the two KodiConfig calls next to the edits; drop savedChanges.
  * - 2027-01-01 | pre-release | pre-release | currentValues, withRobotValues, withSeen, loadedAgain, startAfterInit: only a new list from the robot can mean a restart; a change it reports is a value, also at 0 or at the first one.
  * - 2027-01-01 | pre-release | pre-release | setConstantsRan, startAfterInit, withSeen, withConfirmed, SavedEdit.robots: what KodiConfig holds counts once setConstants() has run, and a reset brings back the robot's own change under the edit.
+ * - 2027-01-01 | pre-release | pre-release | Patched, withPatched, prunePatched, setConstantsRan, loadSaved, storeSavedEdits: track pre-Init browser patches on KodiConfig call args so undo-half or Clear + reload before Init is not mistaken for setConstants().
  */
 /**
  * The edits the user made and the robot confirmed, kept in this browser. The
@@ -46,6 +47,12 @@ export interface SavedEdit {
 export type Seen = Readonly<Record<string, number>>;
 
 /**
+ * The last non-zero number the browser itself patched into a KodiConfig call argument while
+ * setConstants() had not run yet, by field id.
+ */
+export type Patched = Readonly<Record<string, number>>;
+
+/**
  * The fields that changed since the robot sent its list, by id. What the list came with may be
  * from a restart; what the robot changed or confirmed afterwards is meant, also at 0.
  */
@@ -60,6 +67,8 @@ interface SavedRobot {
   edits: SavedEdit[];
   /** Missing in what was stored before there was one. */
   seen?: Seen;
+  /** Confirmed browser patches on KodiConfig call arguments made before setConstants() ran. */
+  patched?: Record<string, number>;
 }
 
 const KEY = "kodi_saved_edits";
@@ -212,10 +221,53 @@ export function callArguments(group: ConfigGroup): string[] {
 }
 
 /**
+ * `patched` after the robot confirmed a browser patch. Only non-zero numbers on KodiConfig
+ * call arguments before setConstants() has run are kept; patching to 0 clears the entry.
+ */
+export function withPatched(
+  patched: Patched,
+  group: ConfigGroup,
+  id: string,
+  value: WireValue,
+  ran: ReadonlySet<string>,
+): Patched {
+  if (ran.has(group.id) || !callArguments(group).includes(id)) return patched;
+  if (isNumber(value) && value !== 0) {
+    return patched[id] === value ? patched : { ...patched, [id]: value };
+  }
+  if (!(id in patched)) return patched;
+  const next = { ...patched };
+  delete next[id];
+  return next;
+}
+
+/**
+ * `patched` with entries cleared when the robot holds 0 for them (restarted) or once their
+ * class's setConstants() has run. Returns `patched` itself when nothing changes.
+ */
+export function prunePatched(
+  patched: Patched,
+  groups: readonly ConfigGroup[],
+  values: ReadonlyMap<string, WireValue>,
+  ran: ReadonlySet<string> = new Set(),
+): Patched {
+  if (Object.keys(patched).length === 0) return patched;
+  const drop = new Set<string>();
+  for (const group of groups) {
+    const cleared = ran.has(group.id);
+    for (const id of callArguments(group)) {
+      if (id in patched && (cleared || values.get(id) === 0)) drop.add(id);
+    }
+  }
+  if (drop.size === 0) return patched;
+  return Object.fromEntries(Object.entries(patched).filter(([id]) => !drop.has(id)));
+}
+
+/**
  * True when two or more arguments of the two KodiConfig calls got a number at once: that was
  * setConstants(), so now a 0 in the others is meant too. `before` is empty for a list after a
- * hello. Numbers the user set do not count, but an edit that was undone cannot be told from
- * them, so a list after a hello must also hold more numbers than it has lost of those in `seen`.
+ * hello. Numbers the user set (or patched before Init) do not count, and a list after a hello
+ * must also hold more numbers than it has lost of those in `seen`.
  */
 export function setConstantsRan(
   group: ConfigGroup,
@@ -223,11 +275,12 @@ export function setConstantsRan(
   values: ReadonlyMap<string, WireValue>,
   edits: readonly SavedEdit[],
   seen: Seen = {},
+  patched: Patched = {},
 ): boolean {
   const users = new Map(edits.filter((edit) => !edit.byRobot).map((edit) => [edit.id, edit.value]));
   const set = callArguments(group).filter((id) => {
     const now = values.get(id);
-    return !before.get(id) && isNumber(now) && now !== 0 && now !== users.get(id);
+    return !before.get(id) && isNumber(now) && now !== 0 && now !== users.get(id) && now !== patched[id];
   });
   const lost = callArguments(group).filter((id) => before.get(id) === undefined && values.get(id) === 0 && seen[id]);
   return set.length > Math.max(1, lost.length);
@@ -321,26 +374,36 @@ export function loadSavedEdits(address: string): SavedEdit[] {
   return loadSaved(address).edits;
 }
 
-/** The same, with the numbers seen from that robot. */
-export function loadSaved(address: string): { edits: SavedEdit[]; seen: Seen } {
+/** The same, with the numbers seen and pre-Init patches from that robot. */
+export function loadSaved(address: string): { edits: SavedEdit[]; seen: Seen; patched: Patched } {
   const robot = readRobots().find((robot) => robot.address === address);
-  return { edits: robot?.edits ?? [], seen: robot?.seen ?? {} };
+  return { edits: robot?.edits ?? [], seen: robot?.seen ?? {}, patched: robot?.patched ?? {} };
 }
 
 /**
- * Replace the edits saved for a robot address, and the numbers seen from it if
- * they are given. Returns false if the browser did not keep them.
+ * Replace the edits saved for a robot address, and the numbers seen or pre-Init
+ * patches if they are given. Returns false if the browser did not keep them.
  */
 export function storeSavedEdits(
   address: string,
   edits: readonly SavedEdit[],
-  seen: Seen = loadSaved(address).seen,
+  seen?: Seen,
+  patched?: Patched,
 ): boolean {
+  const prev = seen === undefined || patched === undefined ? loadSaved(address) : undefined;
+  const nextSeen = seen ?? prev!.seen;
+  const nextPatched = patched ?? prev!.patched;
   const robots: SavedRobot[] = readRobots().filter((robot) => robot.address !== address);
   // The robot saved to last goes at the end, so the oldest is dropped first.
-  const anySeen = Object.keys(seen).length > 0;
-  if (edits.length > 0 || anySeen) {
-    robots.push({ address, edits: capped(edits), ...(anySeen ? { seen } : {}) });
+  const anySeen = Object.keys(nextSeen).length > 0;
+  const anyPatched = Object.keys(nextPatched).length > 0;
+  if (edits.length > 0 || anySeen || anyPatched) {
+    robots.push({
+      address,
+      edits: capped(edits),
+      ...(anySeen ? { seen: nextSeen } : {}),
+      ...(anyPatched ? { patched: { ...nextPatched } } : {}),
+    });
   }
   while (robots.length > MAX_ROBOTS) {
     // Every robot connected to leaves something here, but what the user typed is worth more.
@@ -359,19 +422,32 @@ function readRobots(): SavedRobot[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (!isObject(data) || data.version !== VERSION || !Array.isArray(data.robots)) return [];
-    return data.robots.flatMap((robot: unknown) =>
-      isObject(robot) && typeof robot.address === "string" && Array.isArray(robot.edits)
-        ? [{ address: robot.address, edits: capped(robot.edits.filter(isSavedEdit)), seen: readSeen(robot.seen) }]
-        : [],
-    );
+    return data.robots.flatMap((robot: unknown) => {
+      if (!isObject(robot) || typeof robot.address !== "string" || !Array.isArray(robot.edits)) return [];
+      const seen = readSeen(robot.seen);
+      const patched = readPatched(robot.patched);
+      return [{
+        address: robot.address,
+        edits: capped(robot.edits.filter(isSavedEdit)),
+        ...(Object.keys(seen).length > 0 ? { seen } : {}),
+        ...(Object.keys(patched).length > 0 ? { patched } : {}),
+      }];
+    });
   } catch {
     return [];
   }
 }
 
 function readSeen(raw: unknown): Seen {
-  if (!isObject(raw)) return {};
+  if (!isObject(raw) || Array.isArray(raw)) return {};
   return Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => isNumber(e[1])));
+}
+
+function readPatched(raw: unknown): Record<string, number> {
+  if (!isObject(raw) || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter((e): e is [string, number] => isNumber(e[1]) && e[1] !== 0),
+  );
 }
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);

@@ -136,7 +136,7 @@ describe("export", () => {
   it("can leave the tuning values out", () => {
     const code = exportJava(doc, false);
     expect(code).not.toContain("KodiConfig");
-    expect(code).toContain("follower.goTo(600, 600, 90)\n        .goTo(0.123, 1200)\n        .execute();");
+    expect(code).toContain("bot.kodiPursuit.goTo(600, 600, 90)\n        .goTo(0.123, 1200)\n        .execute();");
   });
 
   it("preserves small non-zero values such as kalmanQ", () => {

@@ -15,7 +15,7 @@ repositories {
     maven { url 'https://naimad213.github.io/KodiVisualiser/maven' }
 }
 dependencies {
-    implementation 'io.github.naimad213:kodivisualizer:2.1.0'
+    implementation 'io.github.naimad213:kodivisualizer:2.1.1'
 }
 ```
 

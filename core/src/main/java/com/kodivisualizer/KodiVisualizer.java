@@ -6,6 +6,7 @@ import com.kodivisualizer.core.StartFrame;
 /*
  * MOD LOG
  * - 2026-12-28 | pre-release | pre-release | VERSION (L24): bump public version constant to 2.1.0.
+ * - 2027-01-01 | pre-release | pre-release | VERSION (L25): bump public version constant to 2.1.1.
  */
 
 /**
@@ -22,7 +23,7 @@ import com.kodivisualizer.core.StartFrame;
  * }</pre>
  */
 public final class KodiVisualizer {
-    public static final String VERSION = "2.1.0";
+    public static final String VERSION = "2.1.1";
 
     private static volatile StartFrame frame = new StartFrame(0, 0, 90);
 

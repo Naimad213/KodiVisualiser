@@ -5,6 +5,7 @@
  * - 2026-12-28 | e821358 | pre-release | applyGamepad, clear: zero pad on DS race and reset edge detection.
  * - 2026-12-28 | uncommitted (verify-fix) | pre-release | refresh: skip SDK polling when visualizer disabled or manager null.
  * - 2027-01-01 | pre-release | pre-release | stop, failSafe, attach, readList: stop through initOpMode plus a failsafe of its own, drop the old manager first, send no default group.
+ * - 2027-01-01 | pre-release | pre-release | failSafe (L283-288): guard against stale manager and cleared dangerous-hardware-access flag.
  */
 package com.kodivisualizer.android;
 
@@ -279,9 +280,16 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
             @Override
             public void run() {
                 try {
+                    if (manager != current
+                            || !OpModeManagerImpl.shouldPreventDangerousHardwareAccess()
+                            || current.getActiveOpMode() != asked) {
+                        return;
+                    }
                     // This may wait for an OpMode that is setting up its devices.
                     for (RobotCoreLynxModule hub : current.getHardwareMap().getAll(RobotCoreLynxModule.class)) {
-                        if (current.getActiveOpMode() != asked) {
+                        if (manager != current
+                                || !OpModeManagerImpl.shouldPreventDangerousHardwareAccess()
+                                || current.getActiveOpMode() != asked) {
                             // Already stopped, with a failsafe of the SDK's own. Spare the next one.
                             return;
                         }

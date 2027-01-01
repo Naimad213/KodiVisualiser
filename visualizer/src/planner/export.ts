@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2027-01-01 | pre-release | pre-release | exportJava (L56): emit bot.kodiPursuit.goTo(...) instead of follower.goTo(...).
+ */
 /** Java for the KodiPursuit follower. */
 import type { PathDoc } from "./model";
 
@@ -52,7 +56,7 @@ export function exportJava(doc: PathDoc, withTuning: boolean): string {
         ? `.goTo(${number(w.x)}, ${number(w.y)})`
         : `.goTo(${number(w.x)}, ${number(w.y)}, ${number(w.heading)})`,
     );
-    lines.push(`follower${calls[0]}`, ...calls.slice(1).map((call) => `        ${call}`));
+    lines.push(`bot.kodiPursuit${calls[0]}`, ...calls.slice(1).map((call) => `        ${call}`));
     lines.push("        .execute();");
   }
   return `${lines.join("\n")}\n`;

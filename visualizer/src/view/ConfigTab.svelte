@@ -5,6 +5,7 @@ MOD LOG
 - 2027-01-01 | pre-release | pre-release | card, rows, gone, canUndo, copy, twoStep: one card with every saved or changed value as code for setConstants(), instead of two; Clear asks first, like Re-apply.
 - 2027-01-01 | pre-release | pre-release | .reapply, .changes: the list to send again set apart from the code.
 - 2027-01-01 | pre-release | pre-release | shownJava, selecting, copy: the code box keeps its text while some of it is selected, and says when that is not the newest.
+- 2027-01-01 | pre-release | pre-release | canUndo, copy: check link.editOf for type match on undo and clear copied timer on repeat clicks.
 -->
 <script lang="ts">
   import { flushSync, tick } from "svelte";
@@ -26,6 +27,10 @@ MOD LOG
   const live = $derived(link.state === "live");
   /** Whether the browser let us copy, for a moment after the click. */
   let copied = $state<{ ok: boolean } | null>(null);
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => () => {
+    if (copiedTimer) clearTimeout(copiedTimer);
+  });
 
   // Until the first connect, the saved edits are those of the address at the top.
   $effect(() => {
@@ -42,7 +47,11 @@ MOD LOG
   );
   /** Null cannot be sent, so an edit of a value that started as null stays. */
   const canUndo = $derived(
-    live && rows.some((row) => !row.byRobot && row.first !== null && link.values.has(row.id)),
+    live &&
+      rows.some((row) => {
+        const e = link.editOf(row.id);
+        return e !== undefined && e.first !== null;
+      }),
   );
 
   /** What the user sees before sending. Confirming holds only for exactly this. */
@@ -116,7 +125,11 @@ MOD LOG
   function selectionGone() {
     showNewest();
     // Ctrl+C would not copy the code any more.
-    if (copied?.ok === false) copied = null;
+    if (copied?.ok === false) {
+      if (copiedTimer) clearTimeout(copiedTimer);
+      copiedTimer = null;
+      copied = null;
+    }
   }
 
   $effect.pre(() => {
@@ -141,7 +154,11 @@ MOD LOG
       if (ok) copyButton?.focus();
     }
     copied = { ok };
-    setTimeout(() => (copied = null), 2500);
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      copiedTimer = null;
+      copied = null;
+    }, 2500);
   }
 
   let search = $state("");

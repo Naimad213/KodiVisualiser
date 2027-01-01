@@ -5,6 +5,7 @@ MOD LOG
 - 2027-01-01 | pre-release | pre-release | bar, picked, flavors: always there while connected and says what is missing; Utility group; the picked OpMode survives a reconnect.
 - 2027-01-01 | pre-release | pre-release | .ops, .pad, .says, .missing, .no-pad: long messages wrap and grow downwards, and the buttons stay where they are.
 - 2027-01-01 | pre-release | pre-release | command, Stop: Stop is never disabled; Init and Start from the keyboard leave the focus on the status; an end from elsewhere is a plain note after the controller.
+- 2027-01-01 | pre-release | pre-release | label (L53): treat OpModeMeta.DefaultGroup ("$$$$$$$") as ungrouped.
 -->
 <script lang="ts">
   import { CirclePlay, CircleStop, Cpu, Gamepad2, Play } from "@lucide/svelte";
@@ -51,7 +52,9 @@ MOD LOG
     if (sent && event.detail === 0) statusText?.focus();
   }
 
-  const label = (o: OpModeEntry) => (o.group ? `${o.group} / ${o.name}` : o.name);
+  const DEFAULT_GROUP = "$$$$$$$";
+  const label = (o: OpModeEntry) =>
+    o.group && o.group !== DEFAULT_GROUP ? `${o.group} / ${o.name}` : o.name;
   const choices = $derived(
     flavors.map(([flavor, title]) => ({
       title,

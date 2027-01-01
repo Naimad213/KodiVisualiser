@@ -72,7 +72,7 @@ const OPMODES: OpModeEntry[] = [
   { name: "Auto Pursuit", group: "Kodi", flavor: "AUTONOMOUS" },
   { name: "Drive", group: "Kodi", flavor: "TELEOP" },
   { name: "Pursuit Tuner", group: "Kodi", flavor: "TELEOP" },
-  { name: "Test Gamepad", group: "$$$$$$$", flavor: "UTILITY" },
+  { name: "Test Gamepad", group: "", flavor: "UTILITY" },
 ];
 const AUTO = "Auto Pursuit";
 const TELEOP = "Drive";

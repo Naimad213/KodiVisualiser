@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectsOnLoad, defaultAddress, isServedFromRobot, socketUrl } from "../src/live/address";
 import { RobotConnection, type Socket } from "../src/live/connection.svelte";
-import { loadSavedEdits, planReapply, storeSavedEdits, type SavedEdit } from "../src/live/savedEdits";
+import { loadSaved, loadSavedEdits, planReapply, storeSavedEdits, type SavedEdit } from "../src/live/savedEdits";
 import type { ServerMessage } from "../src/protocol/messages";
 import { Recorder } from "../src/tuning/recorder.svelte";
 
@@ -1299,6 +1299,65 @@ describe("the Java for setConstants()", () => {
       expect(notes()).toEqual(remembered(names("hV", "vV", "hA")));
       confirm("hA", 0);
     }
+  });
+
+  it("does not mark setConstantsRan or overwrite remembered args to 0 when undoing 7 of 13 call args and reloading before Init", () => {
+    live(TUNED);
+    tick(1500);
+    const seven = ["hV", "hA", "hBr", "vV", "vA", "vBr", "rV"] as const;
+    for (const name of seven) confirm(name, TUNED[name] + 1);
+    restart();
+    for (const name of seven) confirm(name, TUNED[name]);
+    const undoneValues = {
+      ...ZERO,
+      ...Object.fromEntries(seven.map((name) => [name, TUNED[name]])),
+    };
+    reload(undoneValues);
+    tick(1500);
+    // Remaining 6 remembered args must still hold their real seen values, not 0.
+    const saved = loadSaved(ROBOT);
+    for (const name of ["rA", "rBr", "toleranceXY", "toleranceR", "targetR", "targetT"] as const) {
+      expect(saved.seen[`${KODI}/${name}`]).toBe(TUNED[name]);
+    }
+    confirm("rA", 0.8);
+    expect(code()).toContain("0.3, 0.8, 30);");
+    expect(notes()).toEqual(remembered("rBr"));
+    // Once Init genuinely runs, setConstantsRan fires and clears patched records.
+    robotSets(TUNED);
+    tick(1500);
+    expect(loadSaved(ROBOT).patched).toEqual({});
+  });
+
+  it("does not mark setConstantsRan when editing 2+ args before Init, clicking Clear, and reloading before Init", () => {
+    // Fresh robot (empty seen).
+    live(ZERO);
+    confirm("hV", 0.8);
+    confirm("vV", 0.9);
+    link.clearSavedEdits();
+    reload({ ...ZERO, hV: 0.8, vV: 0.9 });
+    tick(1500);
+    expect(loadSaved(ROBOT).seen).toEqual({});
+    expect(loadSaved(ROBOT).patched).toEqual({ [`${KODI}/hV`]: 0.8, [`${KODI}/vV`]: 0.9 });
+    // An edit made now is still pre-Init, so Init moves its first value to what setConstants() sets.
+    confirm("hA", 2);
+    expect(link.editOf(`${KODI}/hA`)?.beforeInit).toBe(true);
+    robotSets(TUNED);
+    expect(link.editOf(`${KODI}/hA`)?.first).toBe(1);
+    expect(loadSaved(ROBOT).patched).toEqual({});
+
+    // Restarted robot with remembered seen values: Clear + reload before Init keeps them intact.
+    tick(1500);
+    restart();
+    confirm("hV", 0.8);
+    confirm("vV", 0.9);
+    link.clearSavedEdits();
+    reload({ ...ZERO, hV: 0.8, vV: 0.9 });
+    tick(1500);
+    expect(loadSaved(ROBOT).seen[`${KODI}/hBr`]).toBe(300);
+    expect(loadSaved(ROBOT).seen[`${KODI}/targetR`]).toBe(350);
+    // Restarting to all 0 clears the pre-Init patched records.
+    restart(ZERO);
+    expect(loadSaved(ROBOT).patched).toEqual({});
   });
 
   describe("a remembered number, edited and reset before Init", () => {

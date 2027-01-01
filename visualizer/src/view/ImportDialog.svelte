@@ -2,6 +2,7 @@
 MOD LOG
 - 2026-12-28 | 95848eb | pre-release | ImportDialog: add modal to paste Java code and import parsed path.
 - 2026-12-28 | 6caa45f | pre-release | ImportDialog: preview start pose, waypoints, and control-flow warnings before import.
+- 2027-01-01 | pre-release | pre-release | textarea placeholder (L55): update placeholder from follower.goTo(...) to bot.kodiPursuit.goTo(...).
 -->
 <script lang="ts">
   import { CircleAlert, CircleCheck, FileInput, TriangleAlert, X } from "@lucide/svelte";
@@ -52,7 +53,7 @@ MOD LOG
       bind:value={code}
       aria-describedby="import-found import-warnings import-note"
       aria-invalid={result?.ok === false}
-      placeholder={"follower.goTo(600, 600, 90)\n        .goTo(0, 1200)\n        .execute();"}
+      placeholder={"bot.kodiPursuit.goTo(600, 600, 90)\n        .goTo(0, 1200)\n        .execute();"}
       rows="14"
       spellcheck="false"
       autocomplete="off"

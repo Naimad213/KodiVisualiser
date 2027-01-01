@@ -34,11 +34,11 @@ public class KodiSample extends LinearOpMode {
                 bot.initLoop();
                 idle();
             }
-            if (opModeIsActive()) bot.follower.goTo(0, 1000).goTo(600, 1000, 90).execute();
+            if (opModeIsActive()) bot.kodiPursuit.goTo(0, 1000).goTo(600, 1000, 90).execute();
 
-            while (opModeIsActive() && !bot.follower.finished()) {
+            while (opModeIsActive() && !bot.kodiPursuit.finished()) {
                 bot.update();
-                if (bot.follower.status() == PathStatus.NOT_TUNED) {
+                if (bot.kodiPursuit.status() == PathStatus.NOT_TUNED) {
                     idle();
                     continue;
                 }

@@ -7,6 +7,7 @@
  * - 2027-01-01 | pre-release | pre-release | setupJava, #seen, #unreadable, opModesLate, opModeBusy, opModeStoppedItself, #scheduleTelemetry: finished Java with the last numbers seen, a word about messages that cannot be read or do not come, commands that wait for their status, and telemetry in a hidden tab.
  * - 2027-01-01 | pre-release | pre-release | #moved, #valuesMoved, #starts, editOf, saveNow, #saveRobotValues: read a value back at 0 or at its first as a restart only when it came with a new list, and move the start of an edit from before the first Init.
  * - 2027-01-01 | pre-release | pre-release | #ran, #valuesMoved, #mark, #saveEdit, #before: one notion of whether setConstants() has run since the last restart, which replaces #starts.
+ * - 2027-01-01 | pre-release | pre-release | #patched, #saveEdit, configSchema, #valuesMoved, #saveRobotValues: persist and prune pre-Init browser patches for setConstantsRan.
  */
 /**
  * The link to the robot and everything it has told us. Reconnects with growing
@@ -38,12 +39,15 @@ import {
   firstValue,
   loadSaved,
   loadedAgain,
+  prunePatched,
   setConstantsRan,
   startAfterInit,
   storeSavedEdits,
   withConfirmed,
+  withPatched,
   withRobotValues,
   withSeen,
+  type Patched,
   type SavedEdit,
   type Seen,
 } from "./savedEdits";
@@ -152,6 +156,7 @@ export class RobotConnection {
     );
   });
   #seen = $state.raw<Seen>({});
+  #patched: Patched = {};
   /** Those rows as Java to paste into `setConstants()`; empty without any. */
   setupJava = $derived(
     setConstantsJava(
@@ -526,6 +531,7 @@ export class RobotConnection {
           }
           this.initial = first;
         }
+        this.#prunePatched();
         // Empty after a hello, so nothing in that list counts as a change.
         this.#valuesMoved(before, [...before.keys()].filter((id) => this.values.has(id)));
         // Keep what is still about a listed field, or still unanswered.
@@ -675,12 +681,14 @@ export class RobotConnection {
 
   #loadSavedEdits(url: string): void {
     this.#savedUrl = url;
-    ({ edits: this.savedEdits, seen: this.#seen } = loadSaved(url));
+    ({ edits: this.savedEdits, seen: this.#seen, patched: this.#patched } = loadSaved(url));
   }
 
   /** What is saved for this robot now: another tab may have saved something since. */
-  #saved(): { edits: SavedEdit[]; seen: Seen } {
-    return this.savedEditsStored ? loadSaved(this.#savedUrl) : { edits: this.savedEdits, seen: this.#seen };
+  #saved(): { edits: SavedEdit[]; seen: Seen; patched: Patched } {
+    return this.savedEditsStored
+      ? loadSaved(this.#savedUrl)
+      : { edits: this.savedEdits, seen: this.#seen, patched: this.#patched };
   }
 
   #saveEdit(id: string, value: WireValue, requestId: number): void {
@@ -690,7 +698,8 @@ export class RobotConnection {
     // Null is a value too.
     const before = asked?.value === undefined ? this.initial.get(id) : asked.value;
     if (!group || !field || before === undefined) return;
-    const old = this.#saved().edits;
+    const saved = this.#saved();
+    const old = saved.edits;
     const first = firstValue(old, field, before);
     const row = asked?.row;
     const edits = withConfirmed(old, group, field, before, value, Date.now(), {
@@ -710,7 +719,8 @@ export class RobotConnection {
     if (value === first && typeof value === "number" && value !== 0 && callArguments(group).includes(id)) {
       seen = { ...seen, [id]: value };
     }
-    this.#storeSavedEdits(edits, seen);
+    const patched = withPatched(saved.patched, group, id, value, this.#ran);
+    this.#storeSavedEdits(edits, seen, patched);
   }
 
   /** The robot's own change of a field, as the card shows it. */
@@ -724,18 +734,28 @@ export class RobotConnection {
       // The values are as uncertain as after a hello.
       this.#moved = new Set();
       this.#ran.clear();
+      this.#prunePatched();
     } else {
       const ran = this.groups.filter((group) => {
         // Most messages are not about this, so look in the storage only for one that may be.
         if (this.#ran.has(group.id) || !setConstantsRan(group, before, this.values, [])) return false;
-        const { edits, seen } = this.#saved();
-        return setConstantsRan(group, before, this.values, edits, seen);
+        const { edits, seen, patched } = this.#saved();
+        return setConstantsRan(group, before, this.values, edits, seen, patched);
       });
       for (const { id } of ran) this.#ran.add(id);
       this.#mark([...ids.filter((id) => before.get(id) !== this.values.get(id)), ...ran.flatMap(callArguments)]);
       if (ran.length > 0) this.#startFromInit(new Set(ran.map(({ id }) => id)));
     }
     this.#robotValuesMoved();
+  }
+
+  /** Clear pre-Init patch records once the robot reset them to 0 or setConstants() ran. */
+  #prunePatched(): void {
+    const old = this.#saved();
+    const patched = prunePatched(old.patched, this.groups, this.values, this.#ran);
+    if (patched === old.patched) return;
+    if (this.savedEditsStored) this.#storeSavedEdits(old.edits, old.seen, patched);
+    else this.#patched = patched;
   }
 
   /** What these fields have now is meant, except a 0 in KodiConfig before setConstants() has run. */
@@ -785,11 +805,15 @@ export class RobotConnection {
       old.edits.map(change), this.groups, this.initial, this.values, Date.now(), this.#moved,
     );
     const seen = withSeen(old.seen, this.groups, this.values, this.#ran);
+    const patched = prunePatched(old.patched, this.groups, this.values, this.#ran);
     this.#moveInitial(old.edits, edits);
     // Once storage failed, this page may not know the edits in it, so only a user edit tries again.
     const same = edits.length === old.edits.length && edits.every((edit) => old.edits.includes(edit));
-    if (this.savedEditsStored && (!same || seen !== old.seen)) this.#storeSavedEdits(edits, seen);
-    else [this.savedEdits, this.#seen] = [edits, seen];
+    if (this.savedEditsStored && (!same || seen !== old.seen || patched !== old.patched)) {
+      this.#storeSavedEdits(edits, seen, patched);
+    } else {
+      [this.savedEdits, this.#seen, this.#patched] = [edits, seen, patched];
+    }
   }
 
   /** Count changes from where the rows did: those that got another start, and those that are gone. */
@@ -801,16 +825,23 @@ export class RobotConnection {
     if (firsts.length > 0) this.initial = new Map([...this.initial, ...firsts]);
   }
 
-  #storeSavedEdits(edits: SavedEdit[], seen = this.#seenNow()): void {
+  #storeSavedEdits(edits: SavedEdit[], seen = this.#seenNow(), patched = this.#patchedNow()): void {
     this.savedEdits = edits;
     this.#seen = seen;
-    this.savedEditsStored = storeSavedEdits(this.#savedUrl, edits, seen);
+    this.#patched = patched;
+    this.savedEditsStored = storeSavedEdits(this.#savedUrl, edits, seen, patched);
   }
 
   /** Offline the values are old, and another tab may have stored newer numbers. */
   #seenNow(): Seen {
     const { seen } = this.#saved();
     return this.state === "live" ? withSeen(seen, this.groups, this.values, this.#ran) : seen;
+  }
+
+  /** Same for pre-Init browser patches, pruned against live values and ran classes. */
+  #patchedNow(): Patched {
+    const { patched } = this.#saved();
+    return this.state === "live" ? prunePatched(patched, this.groups, this.values, this.#ran) : patched;
   }
 
   #stopWaitingForOpModes(): void {
