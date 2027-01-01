@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -133,6 +134,7 @@ public class ServerTest {
 
     private final TelemetryHub telemetry = new TelemetryHub();
     private final OpModeLink opModes = new OpModeLink();
+    private final List<String> warnings = Collections.synchronizedList(new ArrayList<String>());
     private RobotServer server;
     private int port;
 
@@ -273,6 +275,114 @@ public class ServerTest {
             while (pad.get() != null) {
                 Thread.sleep(5);
             }
+        }
+    }
+
+    /** Throws Errors, as the SDK does when a class is missing. */
+    private static final class Broken implements OpModeControl {
+        final AtomicInteger lists = new AtomicInteger();
+        volatile boolean broken;
+
+        @Override
+        public List<Entry> list() {
+            lists.incrementAndGet();
+            if (broken) {
+                throw new NoClassDefFoundError("gone");
+            }
+            return Collections.emptyList();
+        }
+
+        @Override
+        public State state() {
+            return new State("", Status.STOPPED);
+        }
+
+        @Override
+        public void init(String name) {
+        }
+
+        @Override
+        public void start() {
+        }
+
+        @Override
+        public void stop() {
+            throw new NoClassDefFoundError("gone");
+        }
+
+        @Override
+        public GamepadResult applyGamepad(int id, GamepadState state) {
+            return GamepadResult.NO_OP_MODE;
+        }
+
+        @Override
+        public void resetGamepad(int id) {
+        }
+    }
+
+    private void collectWarnings() throws IOException {
+        server.close();
+        Log log = new Log() {
+            @Override
+            public void warn(String message) {
+                warnings.add(message);
+            }
+        };
+        server = new RobotServer(0, new Hub(new ConfigTree(log), telemetry, opModes, log), log);
+        server.open();
+        port = server.getListeningPort();
+    }
+
+    @Test(timeout = 20_000)
+    public void anErrorDoesNotEndTheUpdatesOrFillTheLog() throws Exception {
+        collectWarnings();
+        Broken robot = new Broken();
+        opModes.setControl(robot);
+        try (Client client = hello(null)) {
+            robot.broken = true;
+            int before = robot.lists.get();
+            while (robot.lists.get() < before + 4) {
+                Thread.sleep(5);
+            }
+            robot.broken = false;
+            telemetry.pose(1, 2, 3);
+            telemetry.update();
+            client.readType("telemetry");
+            assertEquals(warnings.toString(), 1, warnings.size());
+        }
+    }
+
+    /** Uncaught on a robot, it would end the robot controller app. */
+    @Test(timeout = 20_000)
+    public void anErrorInAClientsThreadOnlyClosesThatClient() throws Exception {
+        collectWarnings();
+        final AtomicReference<Throwable> uncaught = new AtomicReference<>();
+        Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread thread, Throwable e) {
+                uncaught.set(e);
+            }
+        });
+        opModes.setControl(new Broken());
+        try (Client other = hello(null)) {
+            for (int i = 0; i < 3; i++) {
+                try (Client client = hello(null)) {
+                    client.send("{\"type\":\"opMode\",\"requestId\":1,\"action\":\"stop\"}");
+                    while (client.read() != null) {
+                        // Until it is closed.
+                    }
+                }
+            }
+            other.send("{\"type\":\"ping\",\"t\":5}");
+            other.readType("pong");
+            while (warnings.isEmpty() && uncaught.get() == null) {
+                Thread.sleep(5);
+            }
+            assertNull(uncaught.get());
+            assertEquals(warnings.toString(), 1, warnings.size());
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before);
         }
     }
 

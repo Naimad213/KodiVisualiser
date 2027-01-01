@@ -3,6 +3,7 @@
  * - 2026-12-28 | 09b2ffe | pre-release | publishOpModes, forgetOpModes: serialize OpMode broadcasts under lock, clear cache on reattach.
  * - 2026-12-28 | dc6a35d | pre-release | receive, remove, watchGamepads, opModeMoved, close: wire gamepad frames lock-free and zero on stop.
  * - 2026-12-28 | e821358 | pre-release | receive: pass gamepadSentAt to GamepadSlots and answer ping lock-free.
+ * - 2027-01-01 | pre-release | pre-release | opModeCommand: zero the gamepads before the robot is asked to stop.
  */
 package com.kodivisualizer.core;
 
@@ -194,6 +195,10 @@ final class Hub {
             client.send(Messages.opModeResult(message.requestId, ErrorCode.UNSUPPORTED,
                     "This robot has no OpMode control."));
             return;
+        }
+        if (message.action.equals("stop")) {
+            // Before waiting for another command, and before the robot, which may take a moment.
+            gamepads.stopAsked();
         }
         // The state check and the call are one step, or two apps could both pass the check.
         synchronized (commands) {

@@ -4,6 +4,7 @@
  * - 2026-12-28 | dc6a35d | pre-release | LatestData, applyGamepad, resetGamepad, toSdk: write browser gamepad to linear and iterative OpModes.
  * - 2026-12-28 | e821358 | pre-release | applyGamepad, clear: zero pad on DS race and reset edge detection.
  * - 2026-12-28 | uncommitted (verify-fix) | pre-release | refresh: skip SDK polling when visualizer disabled or manager null.
+ * - 2027-01-01 | pre-release | pre-release | stop, failSafe, attach, readList: stop through initOpMode plus a failsafe of its own, drop the old manager first, send no default group.
  */
 package com.kodivisualizer.android;
 
@@ -17,6 +18,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
 import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.hardware.RobotCoreLynxModule;
 import com.qualcomm.robotcore.util.RobotLog;
 
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
@@ -30,6 +32,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -60,12 +63,19 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
     private final Set<String> logged = new HashSet<>();
     /** The OpMode whose gamepad 1 or 2 holds values from the app. The hub calls the gamepad methods one at a time. */
     private final OpMode[] written = new OpMode[2];
+    /** Sends the failsafe of a stop. Its own thread, because a hub that does not answer holds it up. */
+    private final ExecutorService stopper = Executors.newSingleThreadExecutor(daemon("kodi-stop"));
 
     /** Use this event loop's OpMode manager from now on. */
     void attach(FtcEventLoop eventLoop) {
         OpModeManagerImpl previous = manager;
         if (previous != null) {
             previous.unregisterListener(this);
+        }
+        synchronized (guard) {
+            // If something below fails, commands are refused instead of going to the old robot.
+            manager = null;
+            state = new State("", Status.STOPPED);
         }
         OpModeManagerImpl next = eventLoop.getOpModeManager();
         State first = initial(next);
@@ -112,20 +122,25 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
             }
             refreshing = true;
         }
-        ScheduledExecutorService refresher = Executors.newSingleThreadScheduledExecutor(new ThreadFactory() {
-            @Override
-            public Thread newThread(Runnable task) {
-                Thread thread = new Thread(task, "kodi-opmodes");
-                thread.setDaemon(true);
-                return thread;
-            }
-        });
+        ScheduledExecutorService refresher =
+                Executors.newSingleThreadScheduledExecutor(daemon("kodi-opmodes"));
         refresher.scheduleWithFixedDelay(new Runnable() {
             @Override
             public void run() {
                 refresh();
             }
         }, 0, REFRESH_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private static ThreadFactory daemon(final String name) {
+        return new ThreadFactory() {
+            @Override
+            public Thread newThread(Runnable task) {
+                Thread thread = new Thread(task, name);
+                thread.setDaemon(true);
+                return thread;
+            }
+        };
     }
 
     /**
@@ -198,7 +213,9 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
             if (meta.flavor == OpModeMeta.Flavor.SYSTEM) {
                 continue;
             }
-            list.add(new Entry(meta.name, meta.group == null ? "" : meta.group, meta.flavor.name()));
+            // The SDK's placeholder for "no group" is not meant to be shown.
+            boolean grouped = meta.group != null && !OpModeMeta.DefaultGroup.equals(meta.group);
+            list.add(new Entry(meta.name, grouped ? meta.group : "", meta.flavor.name()));
         }
         Collections.sort(list, new Comparator<Entry>() {
             @Override
@@ -238,9 +255,44 @@ final class OpModes implements OpModeControl, OpModeManagerNotifier.Notification
         ready().startActiveOpMode();
     }
 
+    /**
+     * What the Driver Station's Stop does: put the SDK's idle OpMode next, in place of
+     * any init still waiting. The event loop then stops the active OpMode, and the
+     * callbacks below report it. stopActiveOpMode() is for the event loop's thread only.
+     *
+     * <p>From here on the SDK refuses commands that would move something, but what
+     * already turns keeps turning until the event loop gets there, and without a Driver
+     * Station that takes up to half a second. So the hubs get their failsafe now. It has
+     * to come second, or the OpMode could start its motors again after it.
+     */
     @Override
     public void stop() throws Failed {
-        ready().stopActiveOpMode();
+        OpModeManagerImpl current = ready();
+        current.initOpMode(OpModeManager.DEFAULT_OP_MODE_NAME);
+        // Read after the line above, or an init just being carried out would be missed.
+        failSafe(current, current.getActiveOpMode());
+    }
+
+    /** Switch off the motors and servos of every REV hub, as the SDK does when it stops an OpMode. */
+    private void failSafe(final OpModeManagerImpl current, final OpMode asked) {
+        stopper.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    // This may wait for an OpMode that is setting up its devices.
+                    for (RobotCoreLynxModule hub : current.getHardwareMap().getAll(RobotCoreLynxModule.class)) {
+                        if (current.getActiveOpMode() != asked) {
+                            // Already stopped, with a failsafe of the SDK's own. Spare the next one.
+                            return;
+                        }
+                        hub.attemptFailSafeAndIgnoreErrors();
+                    }
+                } catch (Throwable e) {
+                    // The event loop still stops the OpMode.
+                    RobotLog.ww(TAG, e, "could not send the failsafe of a stop");
+                }
+            }
+        });
     }
 
     /**

@@ -1,3 +1,7 @@
+/*
+ * MOD LOG
+ * - 2027-01-01 | pre-release | pre-release | onCreateEventLoop: log a failed attach with its cause, create OpModes there so the server never depends on it.
+ */
 package com.kodivisualizer.android;
 
 import android.content.Context;
@@ -36,7 +40,8 @@ public final class RobotApp {
             "dalvik.", "java.", "javax.", "kotlin.", "kotlinx.", "fi.iki.", "org.opencv."
     };
     private static boolean scanned;
-    private static final OpModes OP_MODES = new OpModes();
+    /** Kept here, because the SDK holds its listeners weakly. */
+    private static OpModes opModes;
 
     private static final Log ROBOT_LOG = new Log() {
         @Override
@@ -69,8 +74,18 @@ public final class RobotApp {
 
     /** The robot (re)started: use its OpMode manager to list and run OpModes. */
     @OnCreateEventLoop
-    public static void onCreateEventLoop(Context context, FtcEventLoop eventLoop) {
-        OP_MODES.attach(eventLoop);
+    public static synchronized void onCreateEventLoop(Context context, FtcEventLoop eventLoop) {
+        try {
+            // Not in a static field's initializer: an SDK that lacks something this class
+            // needs would then keep onCreate from starting the server.
+            if (opModes == null) {
+                opModes = new OpModes();
+            }
+            opModes.attach(eventLoop);
+        } catch (Throwable e) {
+            // The server runs without OpMode control. The SDK would log this under its own tag.
+            RobotLog.ee("KodiVisualizer", e, "no OpMode control: could not attach to the robot");
+        }
     }
 
     @WebHandlerRegistrar

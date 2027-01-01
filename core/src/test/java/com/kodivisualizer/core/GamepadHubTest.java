@@ -729,6 +729,106 @@ public class GamepadHubTest {
         assertFalse(robot.moving(1));
     }
 
+    /** Like the SDK, whose event loop carries a stop out up to half a second after it was asked. */
+    private static final class LateRobot extends Robot {
+        boolean movingWhenAsked;
+        boolean refuses;
+
+        @Override
+        public void stop() {
+            movingWhenAsked = moving(1);
+            if (refuses) {
+                throw new IllegalStateException("not now");
+            }
+        }
+
+        void stopNow() {
+            state = new State("", Status.STOPPED);
+        }
+    }
+
+    private LateRobot lateRobot() {
+        LateRobot late = new LateRobot();
+        link.setControl(late);
+        drive(app, 1);
+        return late;
+    }
+
+    private void askToStop(App client) {
+        hub.receive(client, "{\"type\":\"opMode\",\"requestId\":1,\"action\":\"stop\"}");
+    }
+
+    /** Neither the held stick nor one pushed again after a rest may reach the OpMode. */
+    private void staysZero(LateRobot late) {
+        for (int i = 0; i < 20; i++) {
+            clock.pass(20);
+            frame(app, 1, i % 5 == 0 ? 0 : -0.5);
+            hub.watchGamepads();
+            assertFalse(late.moving(1));
+        }
+    }
+
+    @Test
+    public void aStopZeroesBeforeTheRobotIsAskedAndUntilItHasStopped() {
+        LateRobot late = lateRobot();
+        askToStop(other);
+        assertFalse(late.movingWhenAsked);
+        staysZero(late);
+        assertEquals(Arrays.asList("1 yours", "1 noOpMode"), app.states);
+
+        late.stopNow();
+        link.changed();
+        late.init("Drive");
+        link.changed();
+        frame(app, 1, 0);
+        frame(app, 1, -0.5);
+        assertTrue(late.moving(1));
+    }
+
+    /** Start was pressed just before Stop, and the robot still carries it out first. */
+    @Test
+    public void aStartThatOvertakesTheStopMovesNothing() {
+        LateRobot late = new LateRobot();
+        late.init("Drive");
+        link.setControl(late);
+        drive(app, 1);
+        askToStop(app);
+        late.start();
+        link.changed();
+        staysZero(late);
+    }
+
+    @Test
+    public void aStopThatTheRobotRefusedKeepsTheGamepadAtZero() {
+        LateRobot late = lateRobot();
+        late.refuses = true;
+        askToStop(app);
+        staysZero(late);
+    }
+
+    /** The Driver Station put another OpMode in its place, and the stop itself went unseen. */
+    @Test
+    public void anotherOpModeAfterAStopCanBeDriven() {
+        LateRobot late = lateRobot();
+        askToStop(app);
+        late.init("Lift");
+        link.changed();
+        frame(app, 1, 0);
+        frame(app, 1, -0.5);
+        assertTrue(late.moving(1));
+    }
+
+    @Test
+    public void aStopWhenNothingRunsDoesNotHoldTheNextOpMode() {
+        LateRobot late = new LateRobot();
+        late.stopNow();
+        link.setControl(late);
+        askToStop(app);
+        late.init("Drive");
+        link.changed();
+        drive(app, 1);
+    }
+
     @Test
     public void theDriverStationWinsAndLeavesTheAppAtRest() {
         robot.driverStation = true;

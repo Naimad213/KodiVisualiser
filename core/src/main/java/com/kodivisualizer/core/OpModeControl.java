@@ -1,6 +1,7 @@
 /*
  * MOD LOG
  * - 2026-12-28 | dc6a35d | pre-release | GamepadResult, applyGamepad, resetGamepad: add gamepad hook for active OpMode.
+ * - 2027-01-01 | pre-release | pre-release | Entry, stop: document the UTILITY flavor and that a stop may take a moment.
  */
 package com.kodivisualizer.core;
 
@@ -16,7 +17,7 @@ public interface OpModeControl {
     /** Where an OpMode is in its life. */
     enum Status { INIT, RUNNING, STOPPED }
 
-    /** One OpMode that can be chosen. {@code flavor} is "TELEOP" or "AUTONOMOUS". */
+    /** One OpMode that can be chosen. {@code flavor} is "TELEOP", "AUTONOMOUS" or "UTILITY". */
     final class Entry {
         public final String name;
         public final String group;
@@ -67,6 +68,10 @@ public interface OpModeControl {
 
     void start() throws Failed;
 
+    /**
+     * Ask the active OpMode, or one whose init is still to come, to stop. It may stop
+     * after this returns; {@link #state} says STOPPED once it has, and not before.
+     */
     void stop() throws Failed;
 
     /**

@@ -2,6 +2,7 @@
  * MOD LOG
  * - 2026-12-28 | 09b2ffe | pre-release | tick: poll publishOpModes on config ticks to catch missed SDK changes.
  * - 2026-12-28 | dc6a35d | pre-release | open, close: run dedicated 50 ms kodi-gamepad watchdog thread and close hub first.
+ * - 2027-01-01 | pre-release | pre-release | tick, Runner, Connection.run: catch Throwable so an Error ends no thread, log repeats once a minute.
  */
 package com.kodivisualizer.core;
 
@@ -36,6 +37,7 @@ final class RobotServer extends NanoWSD {
 
     private final Hub hub;
     private final Log log;
+    private final RepeatLog failures;
     private final Runner runner;
     private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
     private ScheduledExecutorService ticker;
@@ -47,7 +49,13 @@ final class RobotServer extends NanoWSD {
         super(port);
         this.hub = hub;
         this.log = log;
-        runner = new Runner(log);
+        failures = new RepeatLog(log, new GamepadSlots.Clock() {
+            @Override
+            public long nanos() {
+                return System.nanoTime();
+            }
+        });
+        runner = new Runner(log, failures);
         setAsyncRunner(runner);
     }
 
@@ -61,7 +69,7 @@ final class RobotServer extends NanoWSD {
                     hub.watchGamepads();
                 } catch (Throwable e) {
                     // It would cancel the schedule.
-                    log.warn("gamepad watchdog: " + e);
+                    failures.warn("gamepad watchdog", e);
                 }
             }
         }, WATCHDOG_MS, WATCHDOG_MS, TimeUnit.MILLISECONDS);
@@ -103,9 +111,9 @@ final class RobotServer extends NanoWSD {
                     connection.drop();
                 }
             }
-        } catch (Exception e) {
-            // An exception would cancel the schedule.
-            log.warn("update failed: " + e);
+        } catch (Throwable e) {
+            // It would cancel the schedule, and the apps would wait for updates on an open socket.
+            failures.warn("update failed", e);
         }
     }
 
@@ -153,9 +161,11 @@ final class RobotServer extends NanoWSD {
         private final Set<ClientHandler> running = ConcurrentHashMap.newKeySet();
         private final ThreadFactory threads = daemon("kodi-client");
         private final Log log;
+        private final RepeatLog failures;
 
-        Runner(Log log) {
+        Runner(Log log, RepeatLog failures) {
             this.log = log;
+            this.failures = failures;
         }
 
         @Override
@@ -172,10 +182,10 @@ final class RobotServer extends NanoWSD {
                     CURRENT.set(handler);
                     try {
                         handler.run();
-                    } catch (RuntimeException | StackOverflowError e) {
+                    } catch (Throwable e) {
                         // Uncaught, this would end the robot controller app.
-                        log.warn("closing a client after " + e);
                         handler.close();
+                        failures.warn("closing a client", e);
                     }
                 }
             }).start();
@@ -308,6 +318,10 @@ final class RobotServer extends NanoWSD {
                 drop();
             } catch (InterruptedException e) {
                 // Closed.
+            } catch (Throwable e) {
+                // Uncaught, this would end the robot controller app.
+                drop();
+                failures.warn("closing a client", e);
             }
         }
 

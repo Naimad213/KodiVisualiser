@@ -1,6 +1,7 @@
 /*
  * MOD LOG
  * - 2026-12-28 | dc6a35d | pre-release | PretendOpModes, run: accept gamepad frames and report gamepad1/gamepad2 telemetry.
+ * - 2027-01-01 | pre-release | pre-release | PretendOpModes.list: add a UTILITY OpMode without a group, as SDK 12 has.
  */
 package com.kodivisualizer.harness;
 
@@ -37,7 +38,7 @@ public final class Harness {
     /** The middle of the field, in millimeters. */
     private static final double CENTER = 1797;
 
-    /** Two OpModes that only change state and show their gamepads, so the app's controls can be tried. */
+    /** Three OpModes that only change state and show their gamepads, so the app's controls can be tried. */
     private static final class PretendOpModes implements OpModeControl {
         private static final GamepadState REST = new GamepadState(0, 0, 0, 0, 0, 0, 0);
         private volatile State state = new State("", Status.STOPPED);
@@ -46,7 +47,8 @@ public final class Harness {
 
         @Override
         public List<Entry> list() {
-            return Arrays.asList(new Entry("Harness Auto", "Harness", "AUTONOMOUS"),
+            return Arrays.asList(new Entry("Harness Test", "", "UTILITY"),
+                    new Entry("Harness Auto", "Harness", "AUTONOMOUS"),
                     new Entry("Harness Drive", "Harness", "TELEOP"));
         }
 

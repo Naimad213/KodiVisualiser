@@ -165,6 +165,43 @@ public class OpModeHubTest {
         assertEquals(Arrays.asList("init Drive", "start", "stop"), robot.calls);
     }
 
+    /** The SDK stops on its event loop, a moment after it was asked. Until then the OpMode still counts as running. */
+    @Test
+    public void aStopThatTakesAMomentIsReportedWhenItHappened() {
+        Robot slow = new Robot() {
+            @Override
+            public void stop() {
+                calls.add("stop");
+            }
+        };
+        slow.name = "Drive";
+        slow.status = OpModeControl.Status.RUNNING;
+        link.setControl(slow);
+        hello(app);
+        assertEquals("ok", code(command("\"action\":\"stop\"")));
+        assertEquals(0, app.count("opModes"));
+        // An init now would take the place of the stop.
+        assertEquals("bad_state", code(command("\"action\":\"init\",\"name\":\"Auto Blue\"")));
+        // Asking again is allowed.
+        assertEquals("ok", code(command("\"action\":\"stop\"")));
+        assertEquals(Arrays.asList("stop", "stop"), slow.calls);
+
+        slow.name = "";
+        slow.status = OpModeControl.Status.STOPPED;
+        link.changed();
+        assertEquals("STOPPED", app.last("opModes").getAsJsonObject("active").get("status").getAsString());
+        assertEquals("ok", code(command("\"action\":\"init\",\"name\":\"Auto Blue\"")));
+    }
+
+    /** An init may be on its way that the state does not show yet, so a stop is never held back. */
+    @Test
+    public void aStopReachesTheRobotEvenWhenNothingSeemsToRun() {
+        link.setControl(robot);
+        hello(app);
+        assertEquals("ok", code(command("\"action\":\"stop\"")));
+        assertEquals(Arrays.asList("stop"), robot.calls);
+    }
+
     @Test
     public void refusesWhatTheStateDoesNotAllow() {
         link.setControl(robot);

@@ -2,6 +2,7 @@
  * MOD LOG
  * - 2026-12-28 | dc6a35d | pre-release | GamepadSlots: add 2-slot gamepad owner tracking, rest gate, and 300 ms watchdog.
  * - 2026-12-28 | e821358 | pre-release | frame, late, endIfSilent: reject late or lapsed frames using sender clock drift bound.
+ * - 2027-01-01 | pre-release | pre-release | stopAsked, lookAtOpMode, write: zero at a Stop and stay zero until the OpMode has stopped.
  */
 package com.kodivisualizer.core;
 
@@ -108,6 +109,8 @@ final class GamepadSlots {
     /** The control and its state when last looked at; the state is null if there was none to read. */
     private OpModeControl control;
     private OpModeControl.State state;
+    /** What was running when someone asked it to stop, until it has. Nothing is applied meanwhile. */
+    private OpModeControl.State stopping;
     private boolean closed;
     /** The control failed and that was logged; not again until it works. */
     private boolean failing;
@@ -208,6 +211,23 @@ final class GamepadSlots {
         }
     }
 
+    /**
+     * Someone asks the OpMode to stop. The robot may take a moment to do that, so the
+     * gamepads are zeroed now and stay so until the state says that it has stopped.
+     */
+    void stopAsked() {
+        synchronized (lock) {
+            lookAtOpMode();
+            if (state != null && state.status != OpModeControl.Status.STOPPED) {
+                stopping = state;
+            }
+            for (Slot slot : slots) {
+                slot.needsRest = true;
+                zero(slot);
+            }
+        }
+    }
+
     /** The watchdog, run every few milliseconds on a thread of its own. */
     void watch() {
         synchronized (lock) {
@@ -255,6 +275,9 @@ final class GamepadSlots {
             failed("could not read the OpMode state", e);
         }
         boolean same = nextControl == control && same(state, next);
+        if (stopping != null && (nextControl != control || next != null && stopped(stopping, next))) {
+            stopping = null;
+        }
         control = nextControl;
         state = next;
         if (!same) {
@@ -263,6 +286,12 @@ final class GamepadSlots {
                 zero(slot);
             }
         }
+    }
+
+    /** A start that overtook the stop changes only the status, and the stop is still to come. */
+    private static boolean stopped(OpModeControl.State asked, OpModeControl.State now) {
+        return now.status == OpModeControl.Status.STOPPED
+                || !String.valueOf(asked.name).equals(String.valueOf(now.name));
     }
 
     private static boolean same(OpModeControl.State before, OpModeControl.State after) {
@@ -289,7 +318,7 @@ final class GamepadSlots {
         if (slot.resetOwed) {
             zero(slot);
         }
-        if (slot.resetOwed || state == null || state.status == OpModeControl.Status.STOPPED) {
+        if (slot.resetOwed || stopping != null || state == null || state.status == OpModeControl.Status.STOPPED) {
             return Status.NO_OP_MODE;
         }
         // Set before the call, which may write a part and then throw.
